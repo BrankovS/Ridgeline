@@ -40,7 +40,25 @@ const dialog = document.querySelector("#dialog");
 const tabs = document.querySelector("#tabs");
 const toast = document.querySelector("#toast");
 const pages = { track: ["snow", "Track"], sessions: ["sessions", "Sessions"], map: ["map", "Map"], stats: ["stats", "Stats"], settings: ["settings", "Settings"] };
-const defaults = { imperial: false, auto: true };
+const defaults = { imperial: false, auto: true, scale: "100", theme: "glacier" };
+const displayOptions = {
+  scale: { "90": "90%", "100": "100%", "110": "110%", "120": "120%" },
+  theme: { glacier: "Glacier", twilight: "Twilight", ember: "Ember", contrast: "High contrast" }
+};
+
+function applyDisplay() {
+  for (const [key, choices] of Object.entries(displayOptions)) {
+    if (!Object.hasOwn(choices, settings[key])) settings[key] = defaults[key];
+  }
+  document.documentElement.dataset.theme = settings.theme;
+  document.documentElement.style.setProperty("--scale", Number(settings.scale) / 100);
+}
+
+function displayPicker(key, title) {
+  const options = Object.entries(displayOptions[key]).map(([value, name]) =>
+    '<option value="' + value + '"' + (value === settings[key] ? ' selected' : '') + '>' + name + '</option>');
+  return '<label class="setting"><strong>' + title + '</strong><select id="' + key + '">' + options.join("") + '</select></label>';
+}
 const blank = { status: "idle", path: [], ski: 0, up: 0, total: 0, descent: 0, climb: 0, maxSpeed: 0, skiAvg: 0, avg: 0, altitude: null, maxAlt: null, minAlt: null, runs: 0, slope: null, elapsed: 0, skiTime: 0 };
 let settings;
 let tab = !android && location.hash === "#map" ? "map" : "track";
@@ -77,6 +95,7 @@ function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
 }
 settings = { ...defaults, ...readLocal("ridgeline-settings", {}) };
+applyDisplay();
 if (!android) history = readLocal("ridgeline-preview-sessions", []);
 
 function sample() {
@@ -462,7 +481,9 @@ function mapPage() {
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "") + '</div>';
 }
 function settingsPage() {
-  return pageIntro("Settings", "Tune tracking for your next ski day.") +
+  return pageIntro("Settings", "Display and tracking preferences") +
+    '<section class="surface display-settings">' + displayPicker("scale", "Interface size") +
+    displayPicker("theme", "Colour theme") + '</section>' +
     '<div class="surface"><label class="setting"><div><h3>Units</h3><p>Speed, distance, and elevation</p></div><select id="units"><option value="metric"' + (settings.imperial ? "" : " selected") + '>Metric</option><option value="imperial"' + (settings.imperial ? " selected" : "") + '>Imperial</option></select></label>' +
     '<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div><input id="auto" type="checkbox"' + (settings.auto ? " checked" : "") + '></label></div>' +
     (android ? '<div class="surface"><h3>Background recording</h3><p>Start a session before locking your screen or switching apps. If your phone interrupts recording, review its battery settings for Ridgeline.</p><div class="support">' + button("Battery settings", "secondary", "settings", "battery") + '</div></div>' : "") +
@@ -667,6 +688,12 @@ document.addEventListener("change", event => {
   }
   if (event.target.id === "offline-area") {
     selectMap(event.target.value);
+    return;
+  }
+  if (Object.hasOwn(displayOptions, event.target.id)) {
+    settings[event.target.id] = event.target.value;
+    applyDisplay();
+    saveSettings();
     return;
   }
   if (event.target.id === "units") settings.imperial = event.target.value === "imperial";
