@@ -35,6 +35,7 @@ const paths = {
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const android = window.Ridgeline;
+if (android) document.documentElement.classList.add("native-app");
 const screen = document.querySelector("#screen");
 const dialog = document.querySelector("#dialog");
 const tabs = document.querySelector("#tabs");
@@ -502,13 +503,13 @@ function updateFullscreenButton() {
 
 function setMapFullscreen(enabled) {
   if (mapFullscreen === enabled) return;
-  if (enabled) mapScrollY = window.scrollY;
+  if (enabled) mapScrollY = screen.scrollTop;
   mapFullscreen = enabled;
   document.body.classList.toggle("map-fullscreen", enabled);
   updateFullscreenButton();
   if (android?.setMapFullscreen) android.setMapFullscreen(enabled);
   viewport.resize();
-  if (!enabled) window.scrollTo(0, mapScrollY);
+  if (!enabled) screen.scrollTo(0, mapScrollY);
 }
 
 window.exitMapFullscreen = () => {
@@ -566,7 +567,7 @@ function navigate(page) {
   mapSource = null;
   videoSync = null;
   render();
-  window.scrollTo(0, 0);
+  screen.scrollTo(0, 0);
 }
 function notify(message) {
   toast.textContent = message;
@@ -727,7 +728,7 @@ document.addEventListener("click", event => {
     case "session":
       selected = openSession(history.find(item => item.id === control.dataset.id));
       render();
-      window.scrollTo(0, 0);
+      screen.scrollTo(0, 0);
       break;
     case "edit-runs":
       modal("Edit run count", "This count is also used in Lifetime stats.",

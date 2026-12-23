@@ -19,7 +19,10 @@
   font-synthesis: none;
 }
 * { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
 body { margin: 0; min-width: 0; }
+/* Android already sizes the WebView inside the system bars. */
+html.native-app { --tabs-bottom: 0px; }
 button, select { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; color: inherit; cursor: pointer; }
 button:focus-visible, select:focus-visible { outline: 2px solid var(--ice); outline-offset: 3px; }
@@ -28,16 +31,21 @@ svg { display: block; }
 .shell {
   width: min(100%, 840px);
   margin: 0 auto;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100%;
   isolation: isolate;
   background: var(--bg);
   display: flex;
   flex-direction: column;
   position: relative;
 }
-html { scroll-padding-bottom: calc(var(--tabs-height) + var(--tabs-bottom) + 10px); }
-main { flex: 1; padding: 18px 16px calc(var(--tabs-height) + var(--tabs-bottom) + 14px); }
+main {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px 14px;
+  scroll-padding-block: 8px;
+}
 .topbar { display: flex; align-items: center; gap: 11px; margin-bottom: 15px; }
 .topbar > div:not(.emblem) { flex: 1; }
 .topbar h1 { margin: 2px 0 0; font-size: calc(clamp(18px, 5vw, 23px) * var(--scale)); line-height: 1.15; letter-spacing: -.035em; }
@@ -96,9 +104,10 @@ main { flex: 1; padding: 18px 16px calc(var(--tabs-height) + var(--tabs-bottom) 
 .quick .secondary { min-height: 34px; padding: 4px 2px; border-radius: 11px; color: #b6cbda; background: transparent; border-color: transparent; font-size: calc(11px * var(--scale)); }
 .quick svg { width: 14px; height: 14px; }
 #tabs {
-  position: fixed; z-index: 1; bottom: var(--tabs-bottom); left: 50%; transform: translateX(-50%);
-  width: min(100%, 840px); height: var(--tabs-height);
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 4px;
+  flex: none;
+  width: 100%;
+  height: calc(var(--tabs-height) + var(--tabs-bottom));
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 4px 4px calc(4px + var(--tabs-bottom));
   border: 1px solid #233849; border-radius: 20px; background: var(--panel); box-shadow: 0 8px 25px #070d27a0;
 }
 #tabs button {
@@ -575,7 +584,7 @@ main, .row, .map-stage, .surface, .map-toolbar, .map-tab, .mini, .metric-detail 
   .topbar { margin-bottom: 5px; }
   .metric { padding: 8px 10px; }
   .mini-grid { padding: 7px 0; }
-  #tabs { padding-block: 2px; }
+  #tabs { padding-block: 2px calc(2px + var(--tabs-bottom)); }
   #tabs button { gap: 2px; }
   #tabs button svg { width: 18px; height: 18px; }
 }

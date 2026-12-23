@@ -331,7 +331,7 @@ function openRoute(item, trip = null) {
   replay.scope = trip;
   replay.time = replayBounds()[0]?.t;
   render();
-  window.scrollTo(0, 0);
+  screen.scrollTo(0, 0);
 }
 
 function reviewAction(action, item, control) {

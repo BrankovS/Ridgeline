@@ -158,7 +158,7 @@ function openComparison(item) {
   setMapFullscreen(false);
   tab = "compare";
   render();
-  window.scrollTo(0, 0);
+  screen.scrollTo(0, 0);
 }
 
 function comparisonWindow() {

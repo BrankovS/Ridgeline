@@ -99,7 +99,7 @@ function gotoVideoMap(item, clipToSync = null) {
   mapLayer = "auto";
   videoSync = clipToSync ? { session: item.id, clip: clipToSync.id } : null;
   render();
-  window.scrollTo(0, 0);
+  screen.scrollTo(0, 0);
 }
 
 function mapVideoPick(x, y) {
