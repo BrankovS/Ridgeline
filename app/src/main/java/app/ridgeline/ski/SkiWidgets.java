@@ -77,6 +77,11 @@ public final class SkiWidgets {
         }
         int[] colors = switch (prefs.optString("theme")) {
             case "twilight" -> new int[] {R.drawable.widget_twilight, R.drawable.widget_twilight_action, 0xffc4b5ff, R.drawable.widget_twilight_mark, R.drawable.widget_twilight_ridge};
+            case "midnight" -> new int[] {R.drawable.widget_midnight, R.drawable.widget_midnight_action, 0xffe1e5f4, R.drawable.widget_midnight_mark, R.drawable.widget_midnight_ridge};
+            case "aurora" -> new int[] {R.drawable.widget_aurora, R.drawable.widget_aurora_action, 0xff78f3da, R.drawable.widget_aurora_mark, R.drawable.widget_aurora_ridge};
+            case "polar" -> new int[] {R.drawable.widget_polar, R.drawable.widget_polar_action, 0xff95d0ff, R.drawable.widget_polar_mark, R.drawable.widget_polar_ridge};
+            case "alpenglow" -> new int[] {R.drawable.widget_alpenglow, R.drawable.widget_alpenglow_action, 0xffffabb7, R.drawable.widget_alpenglow_mark, R.drawable.widget_alpenglow_ridge};
+            case "pine" -> new int[] {R.drawable.widget_pine, R.drawable.widget_pine_action, 0xffa5ed9b, R.drawable.widget_pine_mark, R.drawable.widget_pine_ridge};
             case "ember" -> new int[] {R.drawable.widget_ember, R.drawable.widget_ember_action, 0xffffc184, R.drawable.widget_ember_mark, R.drawable.widget_ember_ridge};
             case "contrast" -> new int[] {R.drawable.widget_contrast, R.drawable.widget_contrast_action, 0xffffe95b, R.drawable.widget_contrast_mark, R.drawable.widget_contrast_ridge};
             default -> new int[] {R.drawable.widget_glacier, R.drawable.widget_glacier_action, 0xff71e2ce, R.drawable.widget_glacier_mark, R.drawable.widget_glacier_ridge};

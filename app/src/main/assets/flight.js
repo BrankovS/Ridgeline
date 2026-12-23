@@ -35,7 +35,7 @@ function startFlight(panel,pack) {
   }
   const renderSurface=terrainRenderer(pack,dx,dy,min,relief);
   const orbit=panel.querySelector("input[type=checkbox]");
-  orbit.checked=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+  orbit.checked=settings.animations && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const lines=flightLines(pack,m);
   const texture=new Image();
   texture.onload=()=>{

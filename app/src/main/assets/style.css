@@ -528,22 +528,22 @@ body:not(.map-fullscreen) .comparison-stage .map-viewport { aspect-ratio: 350 / 
 .ski-directory-search { width: 100%; }
 .ski-directory-entry[hidden] { display: none; }
 
-:root[data-theme="twilight"] {
+:is(:root,.theme-sample)[data-theme="twilight"] {
   --bg: #121126; --panel: #201f3c; --panel-raised: #302c53; --edge: #47446c;
   --ice: #c4b5ff; --blue: #a998fc; --muted: #bbb8da; --selected: #3c3364;
 }
-:root[data-theme="ember"] {
+:is(:root,.theme-sample)[data-theme="ember"] {
   --bg: #191412; --panel: #29211e; --panel-raised: #3a302a; --edge: #544338;
   --ice: #ffc184; --blue: #ffa557; --muted: #d3bfb0; --selected: #503521;
 }
-:root[data-theme="contrast"] {
+:is(:root,.theme-sample)[data-theme="contrast"] {
   --bg: #000; --panel: #101010; --panel-raised: #242424; --edge: #999;
   --text: #fff; --muted: #eee; --ice: #ffe95b; --blue: #ffe95b; --selected: #373217;
 }
 :root { background: var(--bg); }
 .display-settings strong { font-size: calc(14px * var(--scale)); }
 .display-settings select { min-height: 42px; min-width: min(45%, 150px); max-width: 57%; }
-.display-settings .setting:last-child strong::before {
+.display-settings .setting:has(#theme) strong::before {
   content: ""; display: inline-block; width: .72em; height: .72em;
   margin-right: .5em; border-radius: 50%; background: var(--ice);
 }
@@ -874,3 +874,81 @@ button.day-event b {color:var(--ice)}
 .badge-row progress {width:100%;display:block;height:6px;accent-color:var(--ice)}
 dialog:has(.badge-list) .review-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:3}
 dialog:has(.badge-list) .review-heading h2 {margin:0}
+
+.theme-sample[data-theme="pine"],:root[data-theme="pine"] {
+  --bg: #091913; --panel: #112b21; --panel-raised: #1c4132; --edge: #335b48; --ice: #a5ed9b; --blue: #73d499; --muted: #b2cdbd; --selected: #264d35;
+}
+
+.theme-sample[data-theme="alpenglow"],:root[data-theme="alpenglow"] {
+  --bg: #21101c; --panel: #341c2c; --panel-raised: #4b293f; --edge: #673b53; --ice: #ffabb7; --blue: #ff879c; --muted: #e3bccc; --selected: #5b2943;
+}
+
+.theme-sample[data-theme="polar"],:root[data-theme="polar"] {
+  --bg: #09162c; --panel: #102746; --panel-raised: #1e395b; --edge: #304e73; --ice: #95d0ff; --blue: #62abff; --muted: #b3c9e6; --selected: #204570;
+}
+
+.theme-sample[data-theme="aurora"],:root[data-theme="aurora"] {
+  --bg: #10132b; --panel: #1c2143; --panel-raised: #282f55; --edge: #404b70; --ice: #78f3da; --blue: #9cb0ff; --muted: #bbc4e7; --selected: #254251;
+}
+
+.theme-sample[data-theme="midnight"],:root[data-theme="midnight"] {
+  --bg: #000000; --panel: #111216; --panel-raised: #202228; --edge: #35363f; --ice: #e1e5f4; --blue: #bbc5db; --muted: #b8bbc8; --selected: #313540;
+}
+
+/* Appearance and the mountain silhouettes share the active palette. */
+.theme-sample[data-theme="glacier"] {--bg:#081420;--panel:#112333;--selected:#1b3d43;--ice:#71e2ce;--blue:#60d7c6}
+.theme-gallery {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 16px}
+.theme-sample {position:relative;display:grid;align-content:start;border:1px solid #ffffff30;background:var(--panel);padding:0 0 7px;overflow:hidden;border-radius:12px;font-size:calc(11px * var(--scale));font-weight:620;color:#f6fafc}
+.theme-sample[aria-pressed=true] {border-color:var(--ice);box-shadow:0 0 0 1px var(--ice);color:var(--ice)}
+.theme-sample[aria-pressed=true]::before {content:"✓";position:absolute;top:4px;left:4px;border-radius:50%;width:17px;line-height:17px;background:var(--ice);color:var(--bg);font-size:12px}
+.theme-sample svg {width:100%;height:38px;background:var(--bg);margin-bottom:4px}
+.theme-sample span {padding:0 3px}
+.display-settings .setting:has(#scale) {border-top:1px solid var(--edge);padding-top:12px}
+#animations {appearance:none;flex:none;width:46px;height:26px;padding:3px;border-radius:18px;border:1px solid var(--edge);background:var(--panel-raised)}
+#animations::before {content:"";display:block;width:18px;height:18px;border-radius:50%;background:var(--muted)}
+#animations:checked {background:var(--ice)}
+#animations:checked::before {background:var(--bg);transform:translateX(20px)}
+#animations:focus-visible {outline:2px solid var(--ice);outline-offset:3px}
+.topbar {position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:var(--panel);padding:16px 13px 22px;margin-bottom:12px}
+.topbar .scenic-ridge {position:absolute;z-index:-1;right:0;bottom:-6%;width:72%;height:98%;opacity:.72;mask-image:linear-gradient(90deg,transparent 0%,#0002 38%,#000 85%);-webkit-mask-image:linear-gradient(90deg,transparent 0%,#0002 38%,#000 85%)}
+.topbar .icon-button {background:var(--bg);color:var(--ice);flex:none}
+.topbar .emblem {filter:drop-shadow(0 1px 3px var(--bg))}
+.topbar h1 {text-shadow:0 1px 4px var(--bg)}
+.metric,.stat-tile,.mini-grid,.profile,.list-button,.display-settings {box-shadow:inset 0 0 0 1px var(--edge)}
+.metric,.stat-tile {background:linear-gradient(140deg,var(--panel-raised),var(--panel) 70%)}
+.reading strong,.stat-tile strong {font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.actions .primary {background:linear-gradient(110deg,var(--ice),var(--blue));color:#08171d}
+.status .chip {padding:4px 9px;border-radius:20px;background:var(--selected)}
+.date-block {background:var(--selected);color:var(--ice);display:grid;justify-items:center;gap:2px;flex:none;min-width:48px;max-width:26%;padding:7px;border-radius:12px;text-transform:uppercase;letter-spacing:.07em;font-size:calc(10px * var(--scale));font-weight:650}
+.date-block b {font-size:calc(19px * var(--scale));letter-spacing:-.03em}
+.list-button {border:none;gap:12px}
+.list-button div {flex:1}
+.list-button svg {flex:none}
+#tabs {box-shadow:0 -4px 20px #0002}
+#tabs button[aria-current] {background:var(--selected);color:var(--ice)}
+dialog[open] {border-color:var(--edge)}
+#toast {background:var(--panel-raised);color:var(--text);border:1px solid var(--edge)}
+@media(max-height:520px),(max-width:355px) {
+  .topbar {padding:9px;gap:7px}
+  .topbar .emblem svg {width:25px;height:25px}
+  .topbar:has([data-action="tab-sessions"]) .emblem {display:none}
+}
+@media(min-width:660px){.theme-sample svg{height:60px}}
+@media(prefers-reduced-motion:no-preference) {
+  :root[data-motion="on"] dialog[open] {animation:open-sheet .19s ease-out}
+  :root[data-motion="on"] dialog[open]::backdrop {animation:fade-shade .17s ease-out}
+  :root[data-motion="on"] #tabs button[aria-current] svg {animation:tab-rise .22s ease-out}
+  :root[data-motion="on"] :is(.primary,.secondary,.icon-button,.theme-sample,.list-button) {transition:transform .12s ease,border-color .17s}
+  :root[data-motion="on"] :is(.primary,.secondary,.icon-button,.theme-sample,.list-button):active {transform:scale(.975)}
+  :root[data-motion="on"] :is(.fold-toggle svg:last-child,#animations::before) {transition:transform .18s ease-out}
+  :root[data-motion="on"] .stats-switch button {transition:background-color .17s,color .17s}
+}
+@keyframes open-sheet {from {opacity:0;transform:translateY(12px)}}
+@keyframes fade-shade {from {opacity:0}}
+@keyframes tab-rise {from {transform:translateY(3px) scale(.87)} 65% {transform:translateY(-1px) scale(1.05)}}
+:root[data-motion="off"] *, :root[data-motion="off"] *::before,:root[data-motion="off"] *::after,:root[data-motion="off"] dialog::backdrop {animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop {animation:none!important;transition:none!important}}
+.topbar:has([data-action="tab-sessions"]) .emblem {display:none}
+.topbar .scenic-ridge {width:min(72%,320px);height:auto;bottom:-4px;aspect-ratio:320/92}
+.theme-sample svg {height:auto;aspect-ratio:320/105}
+.theme-sample {padding-bottom:10px}

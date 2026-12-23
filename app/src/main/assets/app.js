@@ -41,10 +41,10 @@ const dialog = document.querySelector("#dialog");
 const tabs = document.querySelector("#tabs");
 const toast = document.querySelector("#toast");
 const pages = { track: ["snow", "Track"], sessions: ["sessions", "Sessions"], map: ["map", "Map"], stats: ["stats", "Stats"], settings: ["settings", "Settings"] };
-const defaults = { imperial: false, auto: true, scale: "100", theme: "glacier" };
+const defaults = { imperial: false, auto: true, scale: "100", animations: true, theme: "glacier" };
 const displayOptions = {
   scale: { "90": "90%", "100": "100%", "110": "110%", "120": "120%" },
-  theme: { glacier: "Glacier", twilight: "Twilight", ember: "Ember", contrast: "High contrast" }
+  theme: { glacier: "Glacier", twilight: "Twilight", ember: "Ember", pine: "Pine", alpenglow: "Alpenglow", polar: "Polar", aurora: "Aurora", midnight: "Midnight", contrast: "High contrast" }
 };
 
 function applyDisplay() {
@@ -52,7 +52,36 @@ function applyDisplay() {
     if (!Object.hasOwn(choices, settings[key])) settings[key] = defaults[key];
   }
   document.documentElement.dataset.theme = settings.theme;
+  document.documentElement.dataset.motion = settings.animations ? "on" : "off";
+  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelectorAll(".theme-sample").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.theme===settings.theme)));
   document.documentElement.style.setProperty("--scale", Number(settings.scale) / 100);
+}
+
+function scenicRidge(){
+  return '<svg class="scenic-ridge" aria-hidden="true" viewBox="0 0 320 92" preserveAspectRatio="none">'+
+    '<circle cx="248" cy="31" r="20" fill="var(--ice)" opacity=".8"/>'+
+    '<path fill="var(--blue)" opacity=".36" d="M0 64 43 42 57 47 102 23 141 49 178 31 208 48 235 31 251 44 290 19 320 38V92H0Z"/>'+
+    '<path fill="var(--ice)" opacity=".82" d="M0 79 60 51 84 58 122 39 134 42 183 8 196 23 205 26 233 51 253 54 273 41 320 65V92H0Z"/>'+
+    '<path fill="var(--selected)" d="M0 83 63 55 95 64 122 39 118 52 137 47 152 39 183 8 170 34 174 32 160 52 185 32 200 48 197 38 216 55 209 43 240 60 275 45 320 66V92H0Z"/>'+
+    '<path fill="var(--panel)" d="M0 69 44 65 70 72 105 63 130 74 157 68 184 75 216 60 240 69 292 46 320 56V92H0Z"/>'+
+    '<path fill="none" stroke="var(--ice)" opacity=".45" d="M150 80 190 73 216 60 240 69 292 46 320 56"/></svg>';
+}
+
+function appearance(){
+  return '<section class="surface display-settings"><h3>Appearance</h3>'+
+    '<div class="theme-gallery" role="group" aria-label="Colour theme">'+Object.entries(displayOptions.theme).map(([id,name])=>
+      '<button class="theme-sample" data-action="pick-theme" data-theme="'+id+'" aria-pressed="'+(settings.theme===id)+'">'+scenicRidge()+
+      '<span>'+name+'</span></button>').join("")+'</div>'+
+    displayPicker("scale","Interface size")+
+    '<label class="setting"><div><h3>Animations</h3><p>Tab changes, menus and button feedback. Respects system reduced motion.</p></div>'+
+    '<input type="checkbox" id="animations"'+(settings.animations?' checked':'')+'></label>';
+}
+
+function enterView(node) {
+  if(!node || !settings.animations || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  node.animate?.([{opacity:.55,transform:"translateY(6px)"},{opacity:1,transform:"translateY(0)"}],
+    {duration:185,easing:"cubic-bezier(.2,.8,.2,1)"});
 }
 
 function displayPicker(key, title) {
@@ -220,7 +249,7 @@ function dashboard(item, review = false) {
       (!item.sample ? button("Delete session", "danger", "", "session-delete") : "")
     : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
       button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
-  return '<header class="topbar"><button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
+  return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
     '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
     '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
     '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div><div class="grid">' +
@@ -243,7 +272,7 @@ function pageIntro(title, copy) {
 function sessionsPage() {
   if (selected) return dashboard(selected, true);
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
-    '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + formatDate(item.start) + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
+    '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><span class="date-block"><b>'+new Date(item.start).getDate()+'</b>'+new Date(item.start).toLocaleDateString(undefined,{month:"short"})+'</span><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + new Date(item.start).getFullYear() + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
     '<div class="comparison-entry">' + button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
     (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
@@ -551,8 +580,7 @@ function mapPage() {
 }
 function settingsPage() {
   return pageIntro("Settings", "Display and tracking preferences") +
-    '<section class="surface display-settings">' + displayPicker("scale", "Interface size") +
-    displayPicker("theme", "Colour theme") +
+    appearance() +
     (android?.mountainWeather ? '<label class="setting"><div><h3>Weather history</h3><p>Automatically look up saved and new sessions. Open-Meteo receives the date and one location rounded to 0.01°. Results stay available offline.</p></div><input id="weather" type="checkbox"'+(settings.weather?' checked':'')+'></label>' : '') + '</section>' +
     '<div class="surface"><label class="setting"><div><h3>Units</h3><p>Speed, distance, and elevation</p></div><select id="units"><option value="metric"' + (settings.imperial ? "" : " selected") + '>Metric</option><option value="imperial"' + (settings.imperial ? " selected" : "") + '>Imperial</option></select></label>' +
     '<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div><input id="auto" type="checkbox"' + (settings.auto ? " checked" : "") + '></label></div>' +
@@ -635,6 +663,7 @@ function render() {
     if (control) control.focus({ preventScroll: true });
   }
   if (identity === tab) return;
+  if(tab!=="map" && tab!=="compare") enterView(screen);
   identity = tab;
   const highlighted = tab === "compare" ? "sessions" : tab;
   tabs.innerHTML = Object.entries(pages).map(([key, [glyph, label]]) => '<button data-action="tab-' + key + '"' + (highlighted === key ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</button>').join("");
@@ -791,6 +820,12 @@ document.addEventListener("change", event => {
     selectMap(event.target.value);
     return;
   }
+  if(event.target.id==="animations") {
+    settings.animations=event.target.checked;
+    applyDisplay();
+    saveSettings();
+    return;
+  }
   if (Object.hasOwn(displayOptions, event.target.id)) {
     settings[event.target.id] = event.target.value;
     applyDisplay();
@@ -816,6 +851,12 @@ document.addEventListener("click", event => {
   const control = event.target.closest("[data-action]");
   if (!control || control.disabled) return;
   const action = control.dataset.action;
+  if(action==="pick-theme") {
+    settings.theme=control.dataset.theme;
+    applyDisplay();
+    saveSettings();
+    return;
+  }
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if(action==="day-timeline") return dayTimeline(current);
@@ -832,11 +873,13 @@ document.addEventListener("click", event => {
   switch (action) {
     case "disclose":
       setDisclosure(control, control.getAttribute("aria-expanded") !== "true");
+      if(control.getAttribute("aria-expanded")==="true") enterView(document.getElementById(control.dataset.id));
       break;
     case "stats-view":
       for (const view of screen.querySelectorAll(".stats-switch button")) {
         view.setAttribute("aria-pressed", String(view === control));
         document.getElementById(view.dataset.id).hidden = view !== control;
+        if(view===control) enterView(document.getElementById(view.dataset.id));
       }
       break;
     case "units":
@@ -848,6 +891,7 @@ document.addEventListener("click", event => {
       selected = openSession(history.find(item => item.id === control.dataset.id));
       render();
       screen.scrollTo(0, 0);
+      enterView(screen);
       break;
     case "edit-runs":
       modal("Edit run count", "This count is also used in Lifetime stats.",
