@@ -187,7 +187,7 @@ dialog .row { flex-wrap: wrap; justify-content: flex-end; }
 .map-stream { fill: none; stroke: #77a9ba; stroke-width: .72px; opacity: .73; }
 .map-contour, .map-indexContour { fill: none; stroke: #647d67; opacity: .41; stroke-width: .64px; }
 .map-indexContour { opacity: .62; stroke-width: .9px; }
-.map-road { fill: none; stroke: #fbf8e9; stroke-width: 1.65px; filter: drop-shadow(0 0 .45px #a5957a); }
+.map-road { fill: none; stroke: #fbf8e9; stroke-width: 1.65px; }
 .map-piste, .map-pisteEasy, .map-pisteHard, .map-pisteExpert { fill: none; stroke: #629090; stroke-width: 1px; opacity: .82; }
 .map-pisteEasy { stroke: #448bd1; }
 .map-pisteHard { stroke: #be725c; }

@@ -128,7 +128,7 @@ function shareSummary(item, period = null) {
     for (const point of series) {
       if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) { split = true; continue; }
       const px = ox + (point.x - left) * sx, py = oy + (point.y - top) * sy;
-      if (split || point.split) ctx.moveTo(px, py);
+      if (split) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
       split = false;
     }

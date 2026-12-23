@@ -254,14 +254,15 @@ const RouteReview = (() => {
     const start = points[0]?.[axis], end = points.at(-1)?.[axis];
     const sections = [], gaps = [];
     let segment = null, min = Infinity, max = -Infinity;
-    for (const [index, point] of points.entries()) {
-      // Stationary fixes may share a distance. Join the visible endpoints.
-      if (key === "alt" && segment && shortBreak(points[index - 1], point)) {
-        gaps.push([segment.at(-1), point]);
-      }
+    for (const point of points) {
       if (point.split || !Number.isFinite(point[key])) segment = null;
       if (!Number.isFinite(point[key])) continue;
-      if (!segment) { segment = []; sections.push(segment); }
+      if (!segment) {
+        // Join visible elevation endpoints only. Timing, stats and GPX retain breaks.
+        if (key === "alt" && sections.length) gaps.push([sections.at(-1).at(-1), point]);
+        segment = [];
+        sections.push(segment);
+      }
       const last = segment.at(-1);
       if (last && last[axis] >= point[axis]) continue;
       segment.push(point);
@@ -270,7 +271,7 @@ const RouteReview = (() => {
       max = Math.max(max, reading);
     }
     const empty = '<section class="profile">' + heading + '<div class="chart-placeholder">No ' + title.toLowerCase() + ' data for this interval</div></section>';
-    if (!(end > start) || !sections.some(section => section.length > 1)) return empty;
+    if (!(end > start) || (!gaps.length && !sections.some(section => section.length > 1))) return empty;
     if (key === "speed" || key === "slope") min = 0;
     const spread = Math.max(key === "alt" ? 20 * factor : key === "g" ? .2 : 5, max - min);
     const step = niceStep(spread, 4);

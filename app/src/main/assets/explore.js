@@ -15,8 +15,10 @@ function clearExplore() {
   if (flightView) {
     stopReplay();
     setPlaybackButton();
-    flightView = null;
     flightResize?.disconnect();
+    flightResize = null;
+    flightView.dispose?.();
+    flightView = null;
   }
 }
 dialog.addEventListener("close", () => { if (!dialog.open) clearExplore(); });

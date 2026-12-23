@@ -23,7 +23,7 @@ function startFlight(panel,pack) {
   const route=points.map(p=>{
     if(!insidePack(pack,p)) return null;
     const [x,y]=projection.locate(p);
-    return [x*m,y*m,ground(pack,x,y),p.split,p.mode==="lift"];
+    return [x*m,y*m,ground(pack,x,y),p.mode==="lift"];
   });
   const min=Math.min(...pack.dem),max=Math.max(...pack.dem);
   const relief=Math.max(1,max-min), shades=[];
@@ -45,6 +45,7 @@ function startFlight(panel,pack) {
     if(!force && replay.playing && replay.time<last.t && now-lastDraw<40) return;
     lastDraw=now;
     const w=canvas.width,h=canvas.height;
+    if (!w || !h || !canvas.clientWidth) return;
     const onMap=insidePack(pack,point);
     let cursor;
     if(onMap) {
@@ -92,7 +93,7 @@ function startFlight(panel,pack) {
       for(const q of route) {
         if(!q){previous=null;continue;}
         const here=project(q[0],q[1],q[2]);
-        if(previous && !q[3] && q[4]===lift) ctx.lineTo(...here);
+        if(previous && q[3]===lift) ctx.lineTo(...here);
         else ctx.moveTo(...here);
         previous=here;
       }
@@ -106,9 +107,13 @@ function startFlight(panel,pack) {
     }
   }
   const redraw=()=>paint(RouteReview.at(replay.route.points,replay.time),true);
+  paint.dispose=()=>{
+    renderSurface?.dispose();
+    canvas.width=canvas.height=0;
+  };
   flightView=paint;
   flightResize=new ResizeObserver(()=>{
-    const ratio=Math.min(devicePixelRatio,2);
+    const ratio=Math.min(devicePixelRatio,2,Math.sqrt(1500000/Math.max(1,canvas.clientWidth*canvas.clientHeight)));
     canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);
     redraw();
   });
@@ -190,7 +195,7 @@ function terrainRenderer(pack, dx, dy, low, spanZ) {
   const lens=gl.getUniformLocation(program,"lens"),center=gl.getUniformLocation(program,"center");
   gl.uniform2f(gl.getUniformLocation(program,"levels"),low,spanZ);
   gl.enable(gl.DEPTH_TEST);
-  return (ctx,w,height,focal,range,x,y,z)=>{
+  const render=(ctx,w,height,focal,range,x,y,z)=>{
     if(gl.isContextLost() || !w || !height) return false;
     if(surface.width!==w || surface.height!==height) {
       surface.width=w;surface.height=height;
@@ -203,4 +208,6 @@ function terrainRenderer(pack, dx, dy, low, spanZ) {
     ctx.drawImage(surface,0,0);
     return true;
   };
+  render.dispose=()=>gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return render;
 }

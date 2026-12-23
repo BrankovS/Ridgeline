@@ -95,37 +95,41 @@ const Terrain = (() => {
   function course(points, positions, types, speedColors) {
     if (!points.length) return "";
     const start = positions[0], end = positions.at(-1);
-    const groups = [];
+    // Batch disjoint subpaths by colour. Even a long ski day with thousands
+    // of speed changes needs only a handful of SVG elements.
+    const groups = new Map();
+    const coords = positions.map(([x,y]) => x.toFixed(2) + "," + y.toFixed(2));
     for (let index = 1; index < points.length; index++) {
       const point = points[index];
-      if (point.split) continue;
-      const kind = point.mode === "ski" || point.mode === "lift" ? point.mode : "other";
-      const speed = point.speed * 3.6;
-      const band = speedBands.reduce((selected, band) => speed >= band.kmh ? band : selected, speedBands[0]);
-      const color = kind === "ski" && speedColors && Number.isFinite(point.speed) ? band.color : types[kind];
-      const current = groups.at(-1);
-      if (current?.color === color && current.kind === kind && current.end === index - 1) {
-        current.positions.push(positions[index]);
-        current.end = index;
-      } else groups.push({ kind, color, end: index, positions: [positions[index - 1], positions[index]] });
+      const kind = !point.split && (point.mode === "ski" || point.mode === "lift") ? point.mode : "other";
+      let color = types[kind];
+      if (kind === "ski" && speedColors && Number.isFinite(point.speed)) {
+        for (const band of speedBands) if (point.speed * 3.6 >= band.kmh) color = band.color;
+      }
+      const key = kind + color;
+      if (!groups.has(key)) groups.set(key, {kind, color, commands: []});
+      const group = groups.get(key);
+      if (group.end !== index - 1) group.commands.push("M" + coords[index - 1]);
+      group.commands.push("L" + coords[index]);
+      group.end = index;
     }
-    const strokes = groups.map(group => {
-      const list = group.positions.map(position => position.map(value => value.toFixed(2)).join(",")).join(" ");
-      return { list, color: group.color, className: ' route-' + group.kind };
-    });
-    const casing = strokes.map(stroke => '<polyline class="route-casing' + stroke.className + '" points="' + stroke.list + '"/>').join("");
-    const lines = strokes.map(stroke => '<polyline class="route-line' + stroke.className + '" points="' + stroke.list + '" stroke="' + stroke.color + '"/>').join("");
+    let casing = "", lines = "";
+    for (const {kind,color,commands} of groups.values()) {
+      const path = commands.join("");
+      casing += '<path class="route-casing route-' + kind + '" d="' + path + '"/>';
+      lines += '<path class="route-line route-' + kind + '" d="' + path + '" stroke="' + color + '"/>';
+    }
     return casing + lines + '<g data-route-marks data-start="' + start.join(",") + '" data-end="' + end.join(",") + '"></g>';
   }
 
   function comparisonCourse(points, locate, kind) {
     const commands = [];
-    let split = true;
+
     for (const point of points) {
-      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) { split = true; continue; }
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) continue;
       const [x, y] = locate(point);
-      commands.push((split || point.split ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
-      split = false;
+      commands.push((commands.length ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2));
+
     }
     const route = commands.join("");
     return '<path class="route-casing" d="' + route + '"/><path class="route-line compare-' + kind + '" d="' + route + '"/>';
@@ -209,8 +213,37 @@ const Terrain = (() => {
         note + '</section>';
     }
 
+    refreshCourse(pack, points, key, markers, speedColors) {
+      // Keep the decoded relief image, terrain geometry, gesture handlers and
+      // zoom position alive across native location updates.
+      if (!this.drawing?.isConnected || this.pack !== pack || this.key !== key + ":true" ||
+          !this.hasOverlay || points.length < 2) return false;
+      const usable = points.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+      if (usable.length < 2) return false;
+      const positions = usable.map(this.project.locate);
+      const within = pack ? positions.filter(([x,y]) =>
+        x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : positions;
+      if (!within.length) return false;
+      this.framePoints = within;
+      this.fit = frameFor(within, pack, this.ratio);
+      this.drawing.querySelector("[data-map-course]").innerHTML =
+        course(usable, positions, routeColors(pack), speedColors);
+      this.setMarkers(markers);
+      return true;
+    }
+
+    scheduleUpdate() {
+      if (this.pendingFrame) return;
+      this.pendingFrame = requestAnimationFrame(() => {
+        this.pendingFrame = 0;
+        if (this.drawing?.isConnected) this.update();
+      });
+    }
+
     bind(element, onPick, onSkiPick) {
       this.drawing = element.querySelector(".map-drawing");
+      this.replayDot = element.querySelector(".map-replay-dot");
+      this.compareDot = element.querySelector(".map-comparison-dot");
       this.scale = element.querySelector(".map-scale");
       this.labelView = null;
       this.resize();
@@ -233,6 +266,7 @@ const Terrain = (() => {
           tap = null;
         }
         const bounds = svg.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
         const after = [event.clientX, event.clientY];
         const other = [...this.pointers].find(([id]) => id !== event.pointerId)?.[1];
         if (other) {
@@ -247,7 +281,7 @@ const Terrain = (() => {
         this.camera.x -= (after[0] - before[0]) * drag;
         this.camera.y -= (after[1] - before[1]) * drag;
         this.pointers.set(event.pointerId, after);
-        this.update();
+        this.scheduleUpdate();
       });
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
         svg.addEventListener(type, event => {
@@ -308,6 +342,9 @@ const Terrain = (() => {
     }
 
     detach() {
+      cancelAnimationFrame(this.pendingFrame);
+      this.pendingFrame = 0;
+      this.replayDot = this.compareDot = this.scale = null;
       this.resizeObserver.disconnect();
       this.pointers.clear();
       this.drawing = null;
@@ -338,7 +375,7 @@ const Terrain = (() => {
       this.camera.x += (before - after) * (x ?? bounds.width / 2) / bounds.width;
       this.camera.y += (before - after) * (y ?? bounds.height / 2) / bounds.width;
       this.camera.width = after;
-      this.update();
+      this.scheduleUpdate();
     }
 
     focusSkiTrack(track) {
@@ -358,7 +395,7 @@ const Terrain = (() => {
       const { x, y, width } = this.camera;
       const height = width / this.ratio;
       const viewBox = [x, y, width, height].join(" ");
-      this.drawing.setAttribute("viewBox", viewBox);
+      if (this.drawing.getAttribute("viewBox") !== viewBox) this.drawing.setAttribute("viewBox", viewBox);
       const scaleAtTarget = width * .235 * this.units;
       const scale = formatScale(scaleAtTarget, this.imperial);
       this.scale.querySelector("span").textContent = scale.label;
@@ -431,12 +468,11 @@ const Terrain = (() => {
     showReplay(point, comparison = null) {
       this.replayPoint = point;
       this.comparisonPoint = comparison;
-      this.placeMarker(".map-replay-dot", point, 51);
-      this.placeMarker(".map-comparison-dot", comparison, 65);
+      this.placeMarker(this.replayDot, point, 51);
+      this.placeMarker(this.compareDot, comparison, 65);
     }
 
-    placeMarker(selector, point, size) {
-      const dot = this.drawing?.querySelector(selector);
+    placeMarker(dot, point, size) {
       if (!dot) return;
       dot.setAttribute("visibility", point && this.hasOverlay ? "visible" : "hidden");
       if (point && this.hasOverlay) {

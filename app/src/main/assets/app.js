@@ -713,7 +713,18 @@ function refreshNative() {
   if (active.status !== "idle") demo = false;
   if (tab === "track" && !demo) render();
   if (tab === "map" && mapLayer !== "plan" && !mapSource && !demo && !viewport.dragging && lastPoint !== active.path.at(-1)?.t) {
-    if (!replay.playing) render();
+    if (replay.playing || mapLayer === "pistes") return;
+    const slider = screen.querySelector("#replay-seek");
+    if (slider && replay.item?.id === active.id && !replay.scope && active.path.length > 1) {
+      prepareReplay(active);
+      const { visiblePack, points, key } = mapScene(active);
+      if (viewport.refreshCourse(visiblePack, points, key, replayMarkers(active, points), mapSpeedColors)) {
+        slider.max = points.at(-1).t - points[0].t;
+        updateReplay();
+        return;
+      }
+    }
+    render();
   }
 }
 function loadHistory() {

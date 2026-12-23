@@ -38,7 +38,8 @@ assert.equal(review.at(points,150000).gap,true);
 for (const options of [{seconds:31},{seconds:2400},{pause:true},{offset:1200}]) {
   const result=ride(options);
   assert.equal(result.parts.length,2);
-  assert.equal(connectors(result.points),0);
+  assert.equal(connectors(result.points),1);
+  assert.equal(review.at(result.points,150000).gap,true);
 }
 assert.equal(ride({turn:true}).parts.length,2);
 assert.equal(ride({offset:0}).parts.length,2);
@@ -46,6 +47,6 @@ for(const file of process.argv.slice(2)){
   const day=JSON.parse(fs.readFileSync(file,"utf8"));
   const {parts,points}=review.route(day);
   console.log(file, parts.filter(p=>p.kind==="ski").length,"runs",
-    parts.filter(p=>p.kind==="lift").length,"rides",connectors(points),"short gaps");
+    parts.filter(p=>p.kind==="lift").length,"rides",connectors(points),"visual joins");
 }
 console.log("Lift gap checks passed");

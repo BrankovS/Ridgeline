@@ -59,9 +59,11 @@ final class HudDrawing {
         mapScale = Math.min(width / spanX, height / spanY);
         horizontalInset = (mapWidth - (maxX - minX) * mapScale) / 2;
         verticalInset = (height - (maxY - minY) * mapScale) / 2 + base * .02f;
+        boolean first = true;
         for (VideoTimeline.Point point : timeline.points()) {
-            if (point.split()) route.moveTo(mapX(point.x()), mapY(point.y()));
+            if (first) route.moveTo(mapX(point.x()), mapY(point.y()));
             else route.lineTo(mapX(point.x()), mapY(point.y()));
+            first = false;
         }
     }
 
