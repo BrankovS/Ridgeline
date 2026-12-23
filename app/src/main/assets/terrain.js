@@ -199,8 +199,11 @@ const Terrain = (() => {
         (comparison ? '<circle class="map-comparison-dot" visibility="hidden"/>' : '') + '</svg>' +
         '<div class="map-scale"><span></span><i></i></div>' +
         '<div class="map-compass" aria-label="North up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 14-6-3-6 3z" fill="#087db8"/><path d="m12 2 6 14-6-3z" fill="#abc7d4"/></svg><b>N</b></div>' +
-        '<div class="map-zoom"><button class="map-expand" data-action="map-fullscreen" aria-label="Fullscreen map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button><button data-action="map-zoom-in" aria-label="Zoom in">+</button><button data-action="map-zoom-out" aria-label="Zoom out">−</button><button data-action="map-fit" aria-label="Fit map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button></div>' +
-        (usable.length > 1 ? '<button class="map-center" data-action="map-replay-center" aria-label="Center on replay marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></button>' : '') +
+        '<div class="map-zoom"><button class="map-expand" data-action="map-fullscreen" aria-label="Fullscreen map">' + icon("expand") +
+        '</button><button data-action="map-zoom-in" aria-label="Zoom in">' + icon("plus") +
+        '</button><button data-action="map-zoom-out" aria-label="Zoom out">' + icon("minus") +
+        '</button><button data-action="map-fit" aria-label="Fit map">' + icon("fit") + '</button></div>' +
+        (usable.length > 1 ? '<button class="map-center" data-action="map-replay-center" aria-label="Center on replay marker">' + icon("gps") + '</button>' : '') +
         note + '</section>';
     }
 

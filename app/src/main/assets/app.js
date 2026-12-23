@@ -1,23 +1,37 @@
 "use strict";
 
+// Lucide icons, bundled for offline use. See lucide-license.txt.
 const paths = {
-  mountain: '<path d="m2 19 7-11 4 6 3-4 6 9H2Z"/><path d="m6.8 11.5 2.2 2 2-2M16 5h.01"/>',
-  snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4.5l3 2 3-2M9 19.5l3-2 3 2M4.2 10.6l.1-3.1L7 6M17 18l2.7-1.5.1-3.1M7 18l-2.7-1.5-.1-3.1M19.8 10.6l-.1-3.1L17 6"/>',
-  gps: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
-  ski: '<circle cx="16.5" cy="4.3" r="1.7"/><path d="m7 6 5 4 3-3 3 4m-6-1-2 4 4 3m-9-6 15 9M3 17l8 5m5-9 4-2"/>',
-  sessions: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 10h16m-12 5h3m2 0h3m-8 3h3"/>',
-  map: '<path d="M19 9c0 5-7 10-7 10S5 14 5 9a7 7 0 1 1 14 0Z"/><circle cx="12" cy="9" r="2.3"/><path d="m5 17-2 4h18l-2-4"/>',
-  stats: '<path d="M4 20h16M6 16v-4m4 4V8m4 8V4m4 12V9"/>',
-  settings: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="#171f43"/><circle cx="15" cy="12" r="2" fill="#171f43"/><circle cx="10" cy="17" r="2" fill="#171f43"/>',
-  play: '<path d="m8 5 12 7-12 7V5Z" fill="currentColor" stroke="none"/>',
-  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
-  pause: '<path d="M9 5v14m6-14v14" stroke-width="3"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
-  share: '<path d="M12 15V3m-4 4 4-4 4 4M6 11H4v9h16v-9h-2"/>',
-  chevron: '<path d="m9 6 6 6-6 6"/>',
-  back: '<path d="m14 6-6 6 6 6"/>',
-  lift: '<path d="M5 4l14-2M12 3v6m-4 0v9h9m-6-4h5l2 5m-10 2h12"/><circle cx="11.5" cy="11" r="1.5"/>',
-  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'
+  mountain: '<path d="m8 3 4 8 5-5 5 15H2L8 3z"/><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"/>',
+  snow: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  gps: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+  ski: '<path d="m8 3 4 8 5-5 5 15H2L8 3z"/>',
+  sessions: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>',
+  map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+  stats: '<path d="M5 21v-6"/><path d="M12 21V9"/><path d="M19 21V3"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  stop: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+  share: '<path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  lift: '<path d="M10 3h.01"/><path d="M14 2h.01"/><path d="m2 9 20-5"/><path d="M12 12V6.5"/><rect width="16" height="10" x="4" y="12" rx="3"/><path d="M9 12v5"/><path d="M15 12v5"/><path d="M4 17h16"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  speed: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  distance: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  vertical: '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>',
+  runs: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
+  slope: '<path d="M22 18a2 2 0 0 1-2 2H3c-1.1 0-1.3-.6-.4-1.3L20.4 4.3c.9-.7 1.6-.4 1.6.7Z"/>',
+  timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  compare: '<circle cx="5" cy="6" r="3"/><path d="M12 6h5a2 2 0 0 1 2 2v7"/><path d="m15 9-3-3 3-3"/><circle cx="19" cy="18" r="3"/><path d="M12 18H7a2 2 0 0 1-2-2V9"/><path d="m9 15 3 3-3 3"/>',
+  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+  expand: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+  collapse: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>'
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const android = window.Ridgeline;
@@ -119,13 +133,13 @@ function value(number, measure, places) {
 function unit(measure) { return measures[measure][settings.imperial ? 3 : 2]; }
 function metric(label, symbol, number, measure, firstLabel, firstValue, secondLabel, secondValue) {
   const alternate = measures[measure][settings.imperial ? 2 : 3];
-  return '<section class="metric"><h2 class="metric-title"><span>' + symbol + '</span>' + label +
+  return '<section class="metric"><h2 class="metric-title">' + icon(symbol) + label +
     '</h2><div class="reading"><strong>' + value(number, measure) + '</strong><button class="units" data-action="units" aria-label="Switch measurement units"><span>' + alternate + '</span><span>' + unit(measure) +
     '</span></button></div><div class="metric-detail"><div><span>' + firstLabel + '</span><strong>' + firstValue +
     '</strong></div><div><span>' + secondLabel + '</span><strong>' + secondValue + '</strong></div></div></section>';
 }
 function mini(label, symbol, number, action) {
-  return '<section class="mini"><h2 class="mini-label">' + (symbol ? '<span>' + symbol + '</span>' : '') + label +
+  return '<section class="mini"><h2 class="mini-label">' + (symbol ? icon(symbol) : '') + label +
     '</h2><strong>' + number + '</strong>' +
     (action ? button("", "mini-explain", "", action, 'aria-label="How slope is measured"') : "") + '</section>';
 }
@@ -141,28 +155,28 @@ function dashboard(item, review = false) {
   const automatic = review ? item.autoPause ?? true : settings.auto;
   const slope = review || current === "paused" ? item.maxSlope : item.slope;
   const altitude = review
-    ? metric("Max altitude", "◆", item.maxAlt, "height", "Min", value(item.minAlt, "height"),
+    ? metric("Max altitude", "mountain", item.maxAlt, "height", "Min", value(item.minAlt, "height"),
       "Range", value(Number.isFinite(item.maxAlt) && Number.isFinite(item.minAlt) ? item.maxAlt - item.minAlt : null, "height"))
-    : metric("Altitude", "◆", item.altitude ?? item.path.at(-1)?.alt, "height", "Max", value(item.maxAlt, "height"), "Min", value(item.minAlt, "height"));
+    : metric("Altitude", "mountain", item.altitude ?? item.path.at(-1)?.alt, "height", "Max", value(item.maxAlt, "height"), "Min", value(item.minAlt, "height"));
   const statuses = { idle: "Ready to track", waiting: "Waiting for GPS", ready: "Tracking · finding direction", ski: "Recording descent", lift: settings.auto ? "Lift detected · ski stats paused" : "Tracking uphill movement", flat: "Tracking · waiting for descent", paused: "Recording paused", example: "Sample descent", finished: "Saved session" };
   const tracked = !review && !["idle", "example"].includes(current);
   const primary = tracked && current !== "paused" ? button("Pause tracking", "primary", "pause", "pause") : button(current === "paused" ? "Resume tracking" : "Start tracking", "primary", "play", current === "paused" ? "resume" : "start");
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
   const completionAction = review ? button("Export GPX", "secondary", "share", "export") : secondary;
   return '<header class="topbar"><button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
-    '</button><div><div class="kicker">Ridgeline Ski Tracker</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("ski") + '</div></header>' +
+    '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
     '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
     '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div><div class="grid">' +
-    metric("Max speed", "▼", item.maxSpeed, "speed", "Ski avg", value(item.skiAvg, "speed"), "Trip avg", value(item.avg, "speed")) +
-    metric("Ski distance", "▼", item.ski, "distance", "Ascent", value(item.up, "distance"), "Total", value(item.total, "distance")) +
-    metric("Ski vertical", "▼", item.descent, "height", "Ascent", value(item.climb, "height"), "Total", value(item.climb + item.descent, "height")) +
+    metric("Max speed", "speed", item.maxSpeed, "speed", "Ski avg", value(item.skiAvg, "speed"), "Trip avg", value(item.avg, "speed")) +
+    metric("Ski distance", "distance", item.ski, "distance", "Ascent", value(item.up, "distance"), "Total", value(item.total, "distance")) +
+    metric("Ski vertical", "vertical", item.descent, "height", "Ascent", value(item.climb, "height"), "Total", value(item.climb + item.descent, "height")) +
     altitude + '</div>' +
-    '<div class="mini-grid">' + mini("Runs", "▼", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "◢", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "", timeLabel(item.elapsed)) +
+    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
     '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' + formatCoordinate(item.lon, true) + '</div></div>' + profile(item) +
     '<div class="actions">' + (review ? button("View route", "primary", "map", "route") : primary) + completionAction + '</div>' +
     (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
       button("Runs & lifts", "secondary", "ski", "review-trips") + button("Altitude & speed", "secondary", "stats", "review-charts") + '</div>' : "") +
-    (review ? '<div class="support">' + button("Compare with GPX", "secondary", "map", "compare-open") + '</div>' + recapCard(item.start) : '') +
+    (review ? '<div class="support">' + button("Compare with GPX", "secondary", "compare", "compare-open") + '</div>' + recapCard(item.start) : '') +
     (review ? (android && !item.sample ? '<div class="support session-tools">' +
       button("Edit run count", "secondary", "", "edit-runs") +
       (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") + '</div>' : "")
@@ -176,7 +190,7 @@ function sessionsPage() {
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + formatDate(item.start) + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
-    '<div class="comparison-entry">' + button("Compare routes", "secondary", "map", "compare-open") + '</div>' +
+    '<div class="comparison-entry">' + button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
     (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
 }
 function statsPage() {
@@ -387,7 +401,7 @@ function mapPage() {
   const trackPill = button("Track", "map-tab", "map", "map-track", 'aria-pressed="' + !terrainLayer + '"');
   return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
-    button("Download map", "secondary map-import", "", "map-download-open") + '</header>' +
+    button("Download map", "secondary map-import", "download", "map-download-open") + '</header>' +
     '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
     '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
     '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
@@ -421,8 +435,7 @@ function updateFullscreenButton() {
   const label = mapFullscreen ? "Exit fullscreen map" : "Fullscreen map";
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.querySelector("path").setAttribute("d", mapFullscreen
-    ? "M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5");
+  button.innerHTML = icon(mapFullscreen ? "collapse" : "expand");
 }
 
 function setMapFullscreen(enabled) {

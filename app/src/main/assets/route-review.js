@@ -173,7 +173,7 @@ const RouteReview = (() => {
       const tick = y(reading);
       grid.push('<path d="M39 ' + tick + 'H334"/><text class="chart-label" stroke="none" x="33" y="' + (tick + 3) + '" text-anchor="end">' + Number(reading.toFixed(1)) + '</text>');
     }
-    const color = key === "alt" ? "#a3e6ff" : "#f9be7e";
+    const color = key === "alt" ? "#71e2ce" : "#f9be7e";
     const gradient = "profile-fill-" + type + (large ? "-detail" : "");
     const lines = sections.filter(section => section.length > 1).map(section => {
       const points = chartSamples(section, key, axis);
@@ -186,8 +186,8 @@ const RouteReview = (() => {
       '" role="img" aria-label="' + title + (axis === "t" ? ' over time' : ' over distance') + '" ' +
       (large ? 'data-review-chart="' + axis + '"' : '') + '><defs><linearGradient id="' + gradient +
       '" x2="0%" y2="100%"><stop stop-color="' + color + '" stop-opacity=".36"/><stop offset="1" stop-color="' + color +
-      '" stop-opacity=".025"/></linearGradient></defs><g stroke="#6676a0" stroke-opacity=".5" stroke-dasharray="3 4">' + grid.join("") +
-      '</g><path d="M39 10V' + bottom + 'H334" fill="none" stroke="#7186af"/>' + lines +
+      '" stop-opacity=".025"/></linearGradient></defs><g stroke="#476477" stroke-opacity=".5" stroke-dasharray="3 4">' + grid.join("") +
+      '</g><path d="M39 10V' + bottom + 'H334" fill="none" stroke="#547184"/>' + lines +
       (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg></section>';
   }
 

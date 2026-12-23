@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private static final String DASHBOARD = "file:///android_asset/index.html";
     private static final MapJobs MAP_JOBS = new MapJobs();
     private static final VideoExports VIDEO_EXPORTS = new VideoExports();
-    private static final int BACKGROUND = Color.rgb(9, 15, 44);
+    private static final int BACKGROUND = Color.rgb(8, 20, 32);
     private FrameLayout root;
     private WebView web;
     private Sessions sessions;
