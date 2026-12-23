@@ -580,7 +580,7 @@ public class MainActivity extends Activity {
                     var share = new Intent(Intent.ACTION_SEND).setType("image/png")
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     share.setClipData(android.content.ClipData.newRawUri("Ridgeline summary", uri));
-                    startActivity(Intent.createChooser(share, "Share summary card"));
+                    startActivity(Intent.createChooser(share, "Share image"));
                 });
             } catch (IOException | RuntimeException error) {
                 runOnUiThread(() -> sendToPage("summary-share-error"));

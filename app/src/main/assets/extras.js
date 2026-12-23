@@ -58,17 +58,11 @@ function personalRecords() {
   }).join("");
   return '<section class="surface personal-records"><h3>Personal Records</h3>' +
     (entries || '<p>Save a session to see your personal records.</p>') +
-    milestoneBadges(records, "Milestone badges") + '</section>';
+    button("Badge collection","secondary history-link","runs","badges") + milestoneBadges(records, "Milestone badges") + '</section>';
 }
 
 function milestoneBadges(records, heading) {
-  const milestones = [
-    ["Speed club", "speed", "speed", 50 / 3.6, "speed", "#88dfff"],
-    ["Steep terrain", "slope", "slope", 30, "slope", "#f7bd83"],
-    ["Big drop", "vertical", "mountain", 500, "height", "#bcb0ff"],
-    ["Long descent", "distance", "distance", 5000, "distance", "#78e4bc"],
-    ["Double digits", "runs", "runs", 10, null, "#ffadc9"]
-  ];
+  const milestones = recordGoals;
   const badges = milestones.map(([title, key, glyph, threshold, measure, tint]) => {
     const record = records[key];
     if (!record || record.amount < threshold) return "";

@@ -109,15 +109,15 @@ function passportGlobe(canvas,world,countries,visits) {
   }
 }
 
-async function showPassport() {
+async function showPassport(onlyBadges=false) {
   const entries=history.filter(h=>!h.sample);
   reviewDialog("Ski passport",'<p id="passport-load">Reading saved ski days…</p>');
   const status=dialog.querySelector("#passport-load");
-  if (!entries.length) {status.textContent="Save a ski day to start collecting stamps.";return;}
+  if (!entries.length && !onlyBadges) {status.textContent="Save a ski day to start collecting stamps.";return;}
   const world=await passportCountries();
   const dna=new SkiProfile(),days=new Set();
   let firstDay;
-  const countries=new Map(),resorts=new Map(),pistes=new Map(),peaks=new Map(),visits=[];
+  const ranges=new Map(),countries=new Map(),resorts=new Map(),pistes=new Map(),peaks=new Map(),visits=[];
   const stamp=(group,name,item)=>{if (!group.has(name)) group.set(name,{id:item.id,start:item.start});};
   for (const entry of entries.slice().sort((a,b)=>a.start-b.start)) {
     if (!status.isConnected || !dialog.open) return;
@@ -129,11 +129,14 @@ async function showPassport() {
     firstDay??=item.start;
     days.add(new Date(item.start).toDateString());
     visits.push(fixes[Math.floor(fixes.length/2)]);
-    const votes=new Map();
+    const votes=new Map(),rangeVotes=new Map();
     for (let i=0;i<fixes.length;i+=Math.max(1,Math.floor(fixes.length/90))) {
+      const range=countryAt(skiRanges,fixes[i]);
+      if(range) rangeVotes.set(range,1+(rangeVotes.get(range)||0));
       const country=countryAt(world,fixes[i]);
       if (country) votes.set(country,1+(votes.get(country)||0));
     }
+    for(const [range,count] of rangeVotes) if(count>=3) stamp(ranges,range,item);
     for (const [country,count] of votes) if (count>=Math.min(3,fixes.length)) stamp(countries,country,item);
     const packs=(await installedPacks(fixes)).filter(Boolean);
     const matches=matchTrips(item,packs);
@@ -166,29 +169,43 @@ async function showPassport() {
     await waitFrame();
   }
   if (!status.isConnected || !dialog.open) return;
+  const badges=badgeCollection(entries,{days,countries,ranges,resorts,pistes,peaks},recordsFor(history));
+  if(onlyBadges) return showCollection(badges);
+  const earned=badges.filter(b=>b.earned).length;
+  const print=(kind,name,visit,front=false)=>{
+    const art=stampPrint(kind,name);
+    return button(art.svg+'<b>'+Terrain.escape(name)+'</b><small>'+Terrain.escape(formatDate(visit.start))+'</small>',
+      front?"entry-seal":"stamp illustrated","","record-open",'style="--ink:'+art.ink+'" data-id="'+Terrain.escape(visit.id)+'"');
+  };
   const group=(title,rows)=>'<details class="journal"><summary>'+title+' · '+rows.size+'</summary>'+
-    ([...rows].map(([name,visit])=>button(Terrain.escape(name)+'<small>'+Terrain.escape(formatDate(visit.start))+'</small>',
-      "stamp","", "record-open",'data-id="'+Terrain.escape(visit.id)+'"')).join("") || '<p>No stamps yet.</p>')+'</details>';
-  const badges=[[visits.length,"First tracks"],[countries.size>=2,"Across borders"],[resorts.size>=3,"Resort hopper"],
-    [peaks.size,"Peak spotter"],[pistes.size>=10,"Ten pistes"]].filter(([earned])=>earned);
+    ([...rows].map(([name,visit])=>print(title,name,visit)).join("") || '<p>No stamps yet.</p>')+'</details>';
   const style=dna.card();
-  const recent=[...countries].reverse().slice(0,2);
-  const seal=recent.map(([name,visit])=>button('<span>Entry</span><b>'+Terrain.escape(name)+'</b><small>'+
-    Terrain.escape(formatDate(visit.start))+'</small>',"entry-seal","","record-open",'data-id="'+Terrain.escape(visit.id)+'"')).join("");
+  const stamps=[["Countries",countries],["Resorts",resorts],["Mountain ranges",ranges],["Near peaks",peaks]]
+    .flatMap(([kind,rows])=>[...rows].reverse().map(([name,visit])=>[kind,name,visit]));
+  const featured=[];
+  for(const stamp of stamps) if(!featured.some(s=>s[0]===stamp[0])) featured.push(stamp);
+  for(const stamp of stamps) if(!featured.includes(stamp)) featured.push(stamp);
+  const seal=featured.slice(0,2).map(([kind,name,visit])=>print(kind,name,visit,true)).join("");
+  const counts=[[days.size,"Ski days"],[countries.size,"Countries"],[resorts.size,"Resorts"]];
   const cover='<article class="passport-cover"><header>Ridgeline <span>Alpine series</span></header>'+
     '<svg class="passport-crest" aria-hidden="true" viewBox="0 0 128 94" stroke="currentColor" fill="none" stroke-width="1.4">'+
     '<circle cx="64" cy="45" r="41"/><circle cx="64" cy="45" r="37" stroke-dasharray="1 3"/>'+
     '<path d="M25 57 49 25 62 43 75 20 103 58M37 41l10-4 5 5 5-6M64 39l9-5 5 6 6-5M20 61q22-11 44 0t44 0M31 68q16-10 33 0t33 0" stroke-width="2.3" stroke-linejoin="round"/>'+
     '<path d="M5 45h14m-7-7v14m97-7h14m-7-7v14M64 9v8m-4-4h8"/></svg>'+
     '<h3>Ski passport</h3><div class="pass-style">'+dna.style+'</div>'+
-    '<div class="pass-counts">'+[[days.size,"Ski days"],[countries.size,"Countries"],[resorts.size,"Resorts"]].map(([n,k])=>'<div><b>'+n+'</b>'+k+'</div>').join("")+'</div></article>'+
+    '<div class="pass-counts">'+counts.map(([n,k])=>'<div><b>'+n+'</b>'+k+'</div>').join("")+'</div></article>'+
     (firstDay?'<section class="passport-page"><div>First tracks · '+Terrain.escape(formatDate(firstDay))+'</div>'+
       (seal?'<div class="entry-stamps">'+seal+'</div>':'')+'</section>':'<p>Record a downhill run to collect your first stamp.</p>');
-  reviewDialog("My passport",cover+'<details class="passport-more"><summary>Expanded view</summary>'+
+  reviewDialog("My passport",cover+
+    '<div class="pass-actions"><button class="secondary" id="pass-badges">'+icon("runs")+'Badges · '+earned+'/'+badges.length+'</button>'+
+    (firstDay?'<button class="primary" id="pass-share">'+icon("share")+'Share passport</button>':'')+'</div>'+'<details class="passport-more"><summary>Expanded view</summary>'+
     style+'<div class="passport"><canvas width="1080" height="540" aria-label="World map of recorded ski days"></canvas>'+
-    '<div class="stamps">'+badges.map(([,text])=>'<span>'+icon("mountain")+text+'</span>').join("")+'</div></div>'+
+    '</div>'+group("Mountain ranges",ranges)+
     group("Countries",countries)+group("Resorts",resorts)+group("Pistes",pistes)+group("Near peaks",peaks)+
-    '<p class="page-copy">Tap a stamp for its first session. Download resort maps for piste matches and peaks within 100 m. Border estimates use Natural Earth data. Overlapping map areas can have different names.</p></details>');
+    '<p class="page-copy">Tap a stamp for its first session. Download resort maps for piste matches and peaks within 100 m. Country and range estimates use Natural Earth data. Overlapping map areas can have different names.</p></details>');
+  dialog.querySelector("#pass-badges").onclick=()=>showCollection(badges);
+  const share=dialog.querySelector("#pass-share");
+  if(share) share.onclick=()=>sharePassport({counts,firstDay,earned,style:dna.style,stamps:featured});
   passportGlobe(dialog.querySelector("canvas"),world,countries,visits);
 }
 

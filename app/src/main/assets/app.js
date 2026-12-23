@@ -824,7 +824,7 @@ document.addEventListener("click", event => {
   if(action==="day-weather") return showWeather(current);
   if (action === "technique") return showTechnique(current);
   if (action === "movie") return showMovie(current);
-  if (action === "passport") return showPassport().catch(() => { const status=dialog.querySelector("#passport-load"); if(status) status.textContent="Could not read the ski passport."; });
+  if (action === "passport" || action === "badges") return showPassport(action === "badges").catch(() => { const status=dialog.querySelector("#passport-load"); if(status) status.textContent="Could not read the ski passport."; });
   if (action.startsWith("video-") && videoAction(action, current)) return;
   if (exploreAction(action, current, control)) return;
   if (extraAction(action, current, control)) return;
