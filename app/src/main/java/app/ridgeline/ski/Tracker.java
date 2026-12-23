@@ -188,7 +188,8 @@ final class Tracker {
                 double length = Math.max(0, distance - previousDistance);
                 double speed = point.optDouble("speed", length * 1000 / millis);
                 trim.mode = point.optString("mode", "flat");
-                trim.commitRecordedLeg(new Leg(previous, fix, length, Math.max(0, speed)));
+                if (point.optBoolean("manual") && LIFT.equals(trim.mode)) trim.confirmLift();
+                trim.commitRecordedLeg(new Leg(previous, fix, length, Math.max(0, speed)), point.optBoolean("manual"));
                 elapsed += millis;
             }
             trim.latitude = fix.lat;
@@ -199,9 +200,12 @@ final class Tracker {
             previous = fix;
             previousDistance = distance;
         }
+        boolean whole = !original.has("trim");
+        if (whole) elapsed = original.optLong("elapsedMillis",original.optLong("elapsed")*1000);
         JSONObject view = trim.snapshot(elapsed, false).put("id", original.getString("id"))
-            .put("status", "finished").put("trim", original.getJSONArray("trim"));
-        if (original.has("trimRunOverride")) view.put("runOverride", original.get("trimRunOverride"));
+            .put("status", "finished").put("trim", original.optJSONArray("trim"));
+        if (whole && original.has("runOverride")) view.put("runOverride", original.get("runOverride"));
+        if (!whole && original.has("trimRunOverride")) view.put("runOverride", original.get("trimRunOverride"));
         JSONArray stored = original.optJSONArray("trimRunRanges");
         if (stored == null) stored = original.optJSONArray("runRanges");
         if (stored != null) {
@@ -417,11 +421,11 @@ final class Tracker {
         double observed = first == null ? 0 : (last.tick - first.tick) / 1000.0;
         double localRise = nearStart == null ? Double.NaN : nearEnd.alt - nearStart.alt;
         mode = classify(leg, rise, localRise, observed, horizontal);
-        commitRecordedLeg(leg);
+        commitRecordedLeg(leg, false);
     }
 
-    private void commitRecordedLeg(Leg leg) {
-        if (!liftConfirmed) checkShortLift(leg);
+    private void commitRecordedLeg(Leg leg, boolean manual) {
+        if (!liftConfirmed && !manual) checkShortLift(leg);
         else ascent.clear();
         total += leg.distance;
         boolean uphill = mode.equals(LIFT);

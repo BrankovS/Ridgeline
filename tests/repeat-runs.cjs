@@ -1,0 +1,13 @@
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const ctx = {validFix: p => Number.isFinite(p.lat) && Number.isFinite(p.lon)};
+vm.runInNewContext(fs.readFileSync("app/src/main/assets/season-tools.js","utf8"),ctx);
+const points = Array.from({length:101},(_,i)=>({lat:47+i*.00009,lon:10,d:10*i}));
+const trace = p=>ctx.runTrace(p,{from:0,to:p.length-1});
+const original=trace(points);
+assert(ctx.sameDescent(original,trace(points.filter((_,i)=>!(i%2)).map(p=>({...p,lon:p.lon+.00005})))));
+assert(!ctx.sameDescent(original,trace(points.map((p,i)=>({...p,lon:p.lon+.003*Math.sin(i*Math.PI/100)})))));
+assert(!ctx.sameDescent(original,trace(points.map((p,i)=>({...p,split:i===55})))));
+assert(!ctx.sameDescent(original,trace(points.map((p,i)=>({...p,lat:points[100-i].lat})))));
+console.log("Repeated runs, divergent pistes, gaps and reverse routes passed");

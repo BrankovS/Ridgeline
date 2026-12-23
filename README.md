@@ -8,6 +8,8 @@ Sessions stay on your phone. You can replay a route, check speed and elevation, 
 
 Download the APK from [Releases](https://github.com/BrankovS/Ridgeline/releases/latest) and open it on your phone. Allow precise location when you start recording.
 
+Session tools include repeat-run comparisons and reversible route corrections. Optional weather history sends one rounded coordinate and date per recording to [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Values are hourly estimates.
+
 ## Build
 
 With JDK 17, Android SDK 35 and Gradle 8.9 installed, run `gradle :app:assembleDebug`.

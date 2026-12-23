@@ -45,9 +45,31 @@ final class Sessions {
     }
 
     JSONObject session(String id) throws IOException, JSONException {
-        JSONObject data = original(id);
-        JSONArray trim = data.optJSONArray("trim");
-        return trim == null ? data : Tracker.trimmed(data, trim.getLong(0), trim.getLong(1));
+        return Corrections.view(original(id));
+    }
+
+    boolean correct(String id, String kind, long from, long to) throws IOException, JSONException {
+        synchronized (SAVED_FILES) {
+            JSONObject data=original(id);
+            if (!data.has("id")) return false;
+            JSONArray ops=data.optJSONArray("corrections");
+            if (ops==null) ops=new JSONArray();
+            if ("reset".equals(kind)) ops=new JSONArray();
+            else if ("undo".equals(kind)) ops.remove(ops.length()-1);
+            else ops.put(new JSONArray().put(kind).put(from).put(to));
+            data.put("corrections",ops);
+            JSONObject check=original(id);
+            Corrections.view(check.put("corrections",ops));
+            write(file(id),data);
+            return true;
+        }
+    }
+
+    void weather(String id, JSONObject weather) throws IOException, JSONException {
+        synchronized (SAVED_FILES) {
+            JSONObject data=original(id);
+            if (data.has("id")) write(file(id),data.put("weather",weather));
+        }
     }
 
     JSONObject original(String id) throws IOException, JSONException {

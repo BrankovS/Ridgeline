@@ -849,6 +849,27 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public boolean correctSection(String id,String kind,long from,long to) {
+            try {
+                if (!sessions.correct(id,kind,from,to)) return false;
+                SkiWidgets.refresh(MainActivity.this,true);
+                return true;
+            } catch (IOException | JSONException error) { return false; }
+        }
+
+        @JavascriptInterface public void mountainWeather(String id) {
+            if (id==null || !id.matches("[0-9a-f-]{36}")) return;
+            new Thread(() -> {
+                try {
+                    JSONObject weather=MountainWeather.fetch(sessions.original(id));
+                    sessions.weather(id,weather);
+                    runOnUiThread(() -> sendToPage("weather-ready:"+id+":"+weather));
+                } catch (Exception error) {
+                    runOnUiThread(() -> sendToPage("weather-failed:"+id));
+                }
+            },"mountain-weather").start();
+        }
+
         @JavascriptInterface public boolean editRuns(String id, String json) {
             if (json == null || json.length() > 100_000) return false;
             try {

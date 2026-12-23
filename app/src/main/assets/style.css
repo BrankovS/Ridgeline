@@ -816,3 +816,11 @@ dialog:has(.explore-body) .review-heading h2 { margin:0; font-size:min(6vw,calc(
 .movie input { accent-color:var(--ice); width:18px; height:18px; }
 .movie .support { display:flex; gap:8px; }
 .movie .support button { flex:1; }
+
+.repeat-row {display:grid;justify-items:start;text-align:left;gap:.3rem;width:100%;margin-top:.6rem;white-space:normal}
+.repeat-row span,.edit-anchor output {font-size:.84rem;font-weight:400;font-variant-numeric:tabular-nums}
+.edit-anchor {display:block;margin:1rem 0}
+.edit-anchor input {display:block;width:100%;min-height:36px}
+
+.edit-steps {display:flex;gap:.5rem;margin:-.7rem 0 1rem}
+.edit-steps button {min-height:36px;padding:.3rem .85rem}

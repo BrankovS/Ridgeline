@@ -206,6 +206,9 @@ function dashboard(item, review = false) {
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
   const tools = review
     ? '<div class="tool-list">' + button("Piste difficulty", "secondary", "slope", "difficulty-day") + button("Export GPX", "secondary", "share", "export") +
+      (!item.sample ? button("Personal bests","secondary","timer","repeat-runs") +
+        (android?.correctSection ? button("Session editor","secondary","settings","edit-section") : "") +
+        (android?.mountainWeather ? button("Mountain weather","secondary","mountain","day-weather") : "") : "") +
       button("Technique", "secondary", "slope", "technique") +
       button("Video recap", "secondary", "video", "movie") +
       button("Compare with GPX", "secondary", "compare", "compare-open") +
@@ -549,14 +552,15 @@ function mapPage() {
 function settingsPage() {
   return pageIntro("Settings", "Display and tracking preferences") +
     '<section class="surface display-settings">' + displayPicker("scale", "Interface size") +
-    displayPicker("theme", "Colour theme") + '</section>' +
+    displayPicker("theme", "Colour theme") +
+    (android?.mountainWeather ? '<label class="setting"><div><h3>Weather history</h3><p>Automatically look up saved and new sessions. Open-Meteo receives the date and one location rounded to 0.01°. Results stay available offline.</p></div><input id="weather" type="checkbox"'+(settings.weather?' checked':'')+'></label>' : '') + '</section>' +
     '<div class="surface"><label class="setting"><div><h3>Units</h3><p>Speed, distance, and elevation</p></div><select id="units"><option value="metric"' + (settings.imperial ? "" : " selected") + '>Metric</option><option value="imperial"' + (settings.imperial ? " selected" : "") + '>Imperial</option></select></label>' +
     '<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div><input id="auto" type="checkbox"' + (settings.auto ? " checked" : "") + '></label></div>' +
     (android?.backup ? '<div class="surface"><h3>Backup & restore</h3><p>Save sessions and settings to a ZIP file, or merge a backup into this device.</p><div class="support review-links">' +
       button("Export backup", "secondary", "download", "backup-export") +
       button("Import backup", "secondary", "", "backup-import") + '</div></div>' : "") +
     (android ? '<div class="surface"><h3>Background recording</h3><p>Start a session before locking your screen or switching apps. If your phone interrupts recording, review its battery settings for Ridgeline.</p><div class="support">' + button("Battery settings", "secondary", "settings", "battery") + '</div></div>' : "") +
-    '<div class="surface"><h3>Free and offline</h3><p>All features are included. Sessions and location data stay on this device. Sharing a GPX file is optional.</p></div>' +
+    '<div class="surface"><h3>Free and offline</h3><p>All features are included. Your recordings are stored on this device. Weather lookups and GPX sharing are optional.</p></div>' +
     '<div class="surface"><h3>Sample dashboard</h3><p>Explore a sample ski day. Sample sessions are excluded from lifetime stats.</p><div class="support">' + button(demo ? "Hide sample" : "Show sample", "secondary", "mountain", "demo", android && active.status !== "idle" ? "disabled" : "") + '</div></div>';
 }
 
@@ -731,8 +735,10 @@ function refreshNative() {
 }
 function loadHistory() {
   if (android) history = JSON.parse(android.history());
+  nextWeather();
 }
 window.onRidgelineEvent = event => {
+  if(event.startsWith("weather-")) return weatherEvent(event);
   if (event.startsWith("movie-")) return notify(event === "movie-saved" ? "Video recap saved" : event === "movie-cancel" ? "Save cancelled" : "Could not save video recap");
   if (elevationEvent(event)) return;
   if (event === "plan-error") { notify("Could not open the plan or file picker."); return; }
@@ -791,7 +797,8 @@ document.addEventListener("change", event => {
     saveSettings();
     return;
   }
-  if (event.target.id === "units") settings.imperial = event.target.value === "imperial";
+  if (event.target.id === "weather") {settings.weather=event.target.checked;nextWeather();}
+  else if (event.target.id === "units") settings.imperial = event.target.value === "imperial";
   else if (event.target.id === "auto") {
     settings.auto = event.target.checked;
     if (android) android.setAutoPause(settings.auto);
@@ -811,6 +818,9 @@ document.addEventListener("click", event => {
   const action = control.dataset.action;
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if(action==="repeat-runs") return repeatedRuns(current);
+  if(action==="edit-section") return editSection(current);
+  if(action==="day-weather") return showWeather(current);
   if (action === "technique") return showTechnique(current);
   if (action === "movie") return showMovie(current);
   if (action === "passport") return showPassport().catch(() => { const status=dialog.querySelector("#passport-load"); if(status) status.textContent="Could not read the ski passport."; });

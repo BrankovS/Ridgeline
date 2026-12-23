@@ -73,6 +73,7 @@ final class SkiBackup {
             if (entry.has(key) && !entry.isNull(key) && (!(entry.opt(key) instanceof Number number)
                 || !Double.isFinite(number.doubleValue()))) throw new IOException("Invalid session metric");
         }
+        if (entry.has("corrections")) Corrections.view(new JSONObject(entry.toString()));
         JSONArray edited = entry.optJSONArray("runRanges");
         if (entry.has("runRanges") && edited == null) throw new IOException("Invalid run edits");
         if (edited != null) Sessions.validateRanges(entry, edited);
