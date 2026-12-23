@@ -1,7 +1,8 @@
 "use strict";
 
 const Terrain = (() => {
-  const ratio = 350 / 395;
+  const defaultRatio = 350 / 395;
+  const closestViewMeters = 12;
   const earth = 40075016.686;
   const layerOrder = ["forest", "water", "stream", "contour", "indexContour", "road", "piste", "pisteEasy", "pisteHard", "pisteExpert", "lift"];
   const speedBands = [
@@ -72,16 +73,21 @@ const Terrain = (() => {
     };
   }
 
-  function frameFor(points, pack) {
+  function frameFor(points, pack, ratio) {
     const heightPadding = 1.24;
     if (!points.length && pack) {
       const width = Math.max(pack.width, pack.height * ratio) * 1.025;
       return { x: (pack.width - width) / 2, y: (pack.height - width / ratio) / 2, width };
     }
-    const xs = points.map(point => point[0]);
-    const ys = points.map(point => point[1]);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    if (!points.length) return { x: -175, y: -175 / ratio, width: 350 };
+    let [minX, minY] = points[0];
+    let [maxX, maxY] = points[0];
+    for (const [x, y] of points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
     const width = Math.max(maxX - minX, (maxY - minY) * ratio, pack ? 180 : 120) * heightPadding;
     return { x: (minX + maxX - width) / 2, y: (minY + maxY - width / ratio) / 2, width };
   }
@@ -125,6 +131,8 @@ const Terrain = (() => {
   class Viewport {
     constructor() {
       this.camera = null;
+      this.ratio = defaultRatio;
+      this.resizeObserver = new ResizeObserver(() => this.resize());
       this.pointers = new Map();
     }
 
@@ -135,11 +143,12 @@ const Terrain = (() => {
       const projectionForMap = projection(pack, usable);
       const allPositions = usable.map(projectionForMap.locate);
       const within = pack ? allPositions.filter(([x, y]) => x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : allPositions;
-      const fit = within.length || pack ? frameFor(within, pack) : { x: -175, y: -175 / ratio, width: 350 };
+      this.framePoints = within;
+      const fit = frameFor(within, pack, this.ratio);
       const nextKey = key + ":" + Boolean(within.length);
       if (this.key !== nextKey || !this.camera) {
         this.camera = { ...fit };
-        this.pointers.clear();
+        this.needsFit = true;
       }
       this.key = nextKey;
       this.fit = fit;
@@ -165,13 +174,13 @@ const Terrain = (() => {
       const note = pack && usable.length && !within.length
         ? '<div class="map-notice">Route is outside this map. Use Track or import its area.</div>'
         : !pack && !usable.length ? '<div class="map-notice">Record a session to see your route.</div>' : "";
-      const viewBox = this.camera.x + " " + this.camera.y + " " + this.camera.width + " " + this.camera.width / ratio;
+      const viewBox = this.camera.x + " " + this.camera.y + " " + this.camera.width + " " + this.camera.width / this.ratio;
       return '<section class="map-viewport ' + (pack ? 'is-terrain' : 'is-track') + '">' +
         '<svg class="map-drawing" viewBox="' + viewBox + '" role="img" aria-label="' + label + '">' + background +
         '<g data-map-course>' + shape + '</g><circle class="map-replay-dot" visibility="hidden"/></svg>' +
         '<div class="map-scale"><span></span><i></i></div>' +
         '<div class="map-compass" aria-label="North up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 14-6-3-6 3z" fill="#087db8"/><path d="m12 2 6 14-6-3z" fill="#abc7d4"/></svg><b>N</b></div>' +
-        '<div class="map-zoom"><button data-action="map-zoom-in" aria-label="Zoom in">+</button><button data-action="map-zoom-out" aria-label="Zoom out">−</button><button data-action="map-fit" aria-label="Fit map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button></div>' +
+        '<div class="map-zoom"><button class="map-expand" data-action="map-fullscreen" aria-label="Fullscreen map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button><button data-action="map-zoom-in" aria-label="Zoom in">+</button><button data-action="map-zoom-out" aria-label="Zoom out">−</button><button data-action="map-fit" aria-label="Fit map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button></div>' +
         (usable.length > 1 ? '<button class="map-center" data-action="map-replay-center" aria-label="Center on replay marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></button>' : '') +
         note + '</section>';
     }
@@ -180,7 +189,8 @@ const Terrain = (() => {
       this.drawing = element.querySelector(".map-drawing");
       this.scale = element.querySelector(".map-scale");
       this.labelView = null;
-      this.update();
+      this.resize();
+      this.resizeObserver.observe(this.drawing);
       const svg = this.drawing;
       let tap = null;
       svg.addEventListener("pointerdown", event => {
@@ -199,20 +209,19 @@ const Terrain = (() => {
           tap = null;
         }
         const bounds = svg.getBoundingClientRect();
-        const size = this.camera.width / bounds.width;
         const after = [event.clientX, event.clientY];
         const other = [...this.pointers].find(([id]) => id !== event.pointerId)?.[1];
         if (other) {
           const distanceBefore = Math.hypot(before[0] - other[0], before[1] - other[1]);
           const distanceAfter = Math.hypot(after[0] - other[0], after[1] - other[1]);
-          if (distanceBefore > 0 && distanceAfter > 0) this.zoom(distanceBefore / distanceAfter,
-            (after[0] + other[0]) / 2 - bounds.left, (after[1] + other[1]) / 2 - bounds.top);
-          this.camera.x -= (after[0] - before[0]) * size / 2;
-          this.camera.y -= (after[1] - before[1]) * size / 2;
-        } else {
-          this.camera.x -= (after[0] - before[0]) * size;
-          this.camera.y -= (after[1] - before[1]) * size;
+          if (distanceBefore > 0 && distanceAfter > 0) {
+            this.zoom(distanceBefore / distanceAfter, (before[0] + other[0]) / 2 - bounds.left,
+              (before[1] + other[1]) / 2 - bounds.top);
+          }
         }
+        const drag = this.camera.width / bounds.width / (other ? 2 : 1);
+        this.camera.x -= (after[0] - before[0]) * drag;
+        this.camera.y -= (after[1] - before[1]) * drag;
         this.pointers.set(event.pointerId, after);
         this.update();
       });
@@ -273,15 +282,36 @@ const Terrain = (() => {
       return time;
     }
 
+    detach() {
+      this.resizeObserver.disconnect();
+      this.pointers.clear();
+      this.drawing = null;
+    }
+
+    resize() {
+      if (!this.drawing?.isConnected) return;
+      const bounds = this.drawing.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const ratio = bounds.width / bounds.height;
+      if (ratio !== this.ratio || this.needsFit) {
+        this.fit = frameFor(this.framePoints, this.pack, ratio);
+        if (this.needsFit) this.camera = { ...this.fit };
+        else this.camera.y += (this.camera.width / this.ratio - this.camera.width / ratio) / 2;
+        this.ratio = ratio;
+        this.needsFit = false;
+      }
+      this.update();
+    }
+
     zoom(factor, x, y) {
       if (!this.drawing) return;
       const bounds = this.drawing.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       const before = this.camera.width;
-      const max = this.pack ? Math.max(this.pack.width, this.pack.height * ratio) * 1.7 : Math.max(1000, this.fit.width * 4);
-      const after = Math.max(this.pack ? 60 : 55, Math.min(max, before * factor));
+      const max = this.pack ? Math.max(this.pack.width, this.pack.height * this.ratio) * 1.7 : Math.max(1000, this.fit.width * 4);
+      const after = Math.max(closestViewMeters / this.units, Math.min(max, before * factor));
       this.camera.x += (before - after) * (x ?? bounds.width / 2) / bounds.width;
-      this.camera.y += (before - after) * (y ?? bounds.height / 2) / bounds.height / ratio;
+      this.camera.y += (before - after) * (y ?? bounds.height / 2) / bounds.width;
       this.camera.width = after;
       this.update();
     }
@@ -293,7 +323,7 @@ const Terrain = (() => {
 
     update() {
       const { x, y, width } = this.camera;
-      const height = width / ratio;
+      const height = width / this.ratio;
       const viewBox = [x, y, width, height].join(" ");
       this.drawing.setAttribute("viewBox", viewBox);
       const scaleAtTarget = width * .235 * this.units;
@@ -357,7 +387,7 @@ const Terrain = (() => {
       if (!this.replayPoint || !this.hasOverlay) return;
       const [x, y] = this.project.locate(this.replayPoint);
       this.camera.x = x - this.camera.width / 2;
-      this.camera.y = y - this.camera.width / (2 * ratio);
+      this.camera.y = y - this.camera.width / (2 * this.ratio);
       this.update();
     }
 

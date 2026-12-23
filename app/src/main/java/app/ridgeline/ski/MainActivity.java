@@ -15,7 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -23,6 +25,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import androidx.media3.common.util.UnstableApi;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -51,6 +55,9 @@ public final class MainActivity extends Activity {
     private SessionVideos videos;
     private String pendingVideoSession;
     private String pendingExport;
+    private boolean mapFullscreen;
+    private int normalSystemUi;
+    private OnBackInvokedCallback fullscreenBack;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -103,6 +110,7 @@ public final class MainActivity extends Activity {
 
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 if (web == view) {
+                    applyMapFullscreen(false);
                     root.removeView(view);
                     web = null;
                     view.destroy();
@@ -118,6 +126,52 @@ public final class MainActivity extends Activity {
         web.loadUrl(DASHBOARD);
     }
 
+    private void applyMapFullscreen(boolean enabled) {
+        if (mapFullscreen == enabled) return;
+        mapFullscreen = enabled;
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (enabled) {
+                fullscreenBack = this::exitMapFullscreen;
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, fullscreenBack);
+            } else if (fullscreenBack != null) {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(fullscreenBack);
+                fullscreenBack = null;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                if (enabled) {
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                } else {
+                    controller.show(WindowInsets.Type.systemBars());
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_DEFAULT);
+                }
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            if (enabled) {
+                normalSystemUi = decor.getSystemUiVisibility();
+                decor.setSystemUiVisibility(normalSystemUi | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            } else {
+                decor.setSystemUiVisibility(normalSystemUi);
+            }
+        }
+    }
+
+    private void exitMapFullscreen() {
+        if (web != null) web.evaluateJavascript("window.exitMapFullscreen()", null);
+        else applyMapFullscreen(false);
+    }
+
+    @Override public void onBackPressed() {
+        if (mapFullscreen) exitMapFullscreen();
+        else super.onBackPressed();
+    }
+
     @Override protected void onPostResume() {
         super.onPostResume();
         if (!TrackingService.activeId.isEmpty() || !hasLocation()) return;
@@ -129,6 +183,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        applyMapFullscreen(false);
         unregisterReceiver(receiver);
         if (web != null) {
             web.removeJavascriptInterface("Ridgeline");
@@ -275,6 +330,10 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public void setMapFullscreen(boolean enabled) {
+            runOnUiThread(() -> applyMapFullscreen(enabled));
+        }
+
         @JavascriptInterface public String snapshot() { return TrackingService.frame; }
         @JavascriptInterface public String history() { return sessions.history().toString(); }
         @JavascriptInterface public String sessionVideos(String session) {

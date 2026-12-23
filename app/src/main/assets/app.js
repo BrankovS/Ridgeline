@@ -39,6 +39,8 @@ const previewPacks = [];
 let mapCatalog;
 let mapArea = readLocal("ridgeline-map-area", "faschina");
 let mapLayer = "auto";
+let mapFullscreen = false;
+let mapScrollY = 0;
 let mapJobsState = {};
 let mapJobFrame = "";
 let lastDownloadedMap = readLocal("ridgeline-last-downloaded-map", "");
@@ -129,14 +131,6 @@ function mini(label, symbol, number, action) {
 }
 function button(label, type, glyph, action, attrs = "") {
   return '<button class="' + type + '" data-action="' + action + '" ' + attrs + '>' + (glyph ? icon(glyph) : "") + label + '</button>';
-}
-function downsample(points, limit) {
-  if (points.length <= limit) return points;
-  const keep = new Set(Array.from({ length: limit }, (_, index) => Math.round(index * (points.length - 1) / (limit - 1))));
-  points.forEach((point, index) => {
-    if (point.break || point.split || (index > 0 && point.mode !== points[index - 1].mode)) { keep.add(index); keep.add(index - 1); }
-  });
-  return points.filter((_, index) => keep.has(index));
 }
 function profile(item) {
   return RouteReview.chart(RouteReview.route(item).points, "alt", "d");
@@ -359,7 +353,7 @@ function coversRoute(pack, points) {
 }
 function mapScene(item) {
   const pack = mapCache.get(mapArea);
-  const points = downsample(reviewMapPoints(item), 1250);
+  const points = reviewMapPoints(item);
   const covered = pack && coversRoute(pack, points);
   const terrainLayer = mapLayer === "terrain" || mapLayer === "pistes" || (mapLayer === "auto" && (!points.length || covered));
   const visiblePack = terrainLayer && pack ? pack : null;
@@ -391,22 +385,22 @@ function mapPage() {
   return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
     button("Download map", "secondary map-import", "", "map-download-open") + '</header>' +
-    '<div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
+    '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
     '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
     '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
     viewport.create(visiblePack, points, key, settings.imperial, replayMarkers(item, reviewMapPoints(item)), mapSpeedColors, !videoSync) + '</div>' +
-    routeReplayControls(item) +
+    '<div class="map-bottom">' + routeReplayControls(item) +
     (hasRoute ? mapRouteLegend(visiblePack) : "") +
     videoMapControls(item) +
-    '<div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
+    (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
+      '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
+    '</div></div><div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
     '</select></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
     '<div class="map-footer">' +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
-    (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
-      '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "") + '</div>';
 }
 function settingsPage() {
@@ -418,13 +412,53 @@ function settingsPage() {
     '<div class="surface"><h3>Sample dashboard</h3><p>Explore a sample ski day. Sample sessions are excluded from lifetime stats.</p><div class="support">' + button(demo ? "Hide sample" : "Show sample", "secondary", "mountain", "demo", android && active.status !== "idle" ? "disabled" : "") + '</div></div>';
 }
 
+function updateFullscreenButton() {
+  const button = screen.querySelector(".map-expand");
+  if (!button) return;
+  const label = mapFullscreen ? "Exit fullscreen map" : "Fullscreen map";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.querySelector("path").setAttribute("d", mapFullscreen
+    ? "M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5");
+}
+
+function setMapFullscreen(enabled) {
+  if (mapFullscreen === enabled) return;
+  if (enabled) mapScrollY = window.scrollY;
+  mapFullscreen = enabled;
+  document.body.classList.toggle("map-fullscreen", enabled);
+  updateFullscreenButton();
+  if (android?.setMapFullscreen) android.setMapFullscreen(enabled);
+  viewport.resize();
+  if (!enabled) window.scrollTo(0, mapScrollY);
+}
+
+window.exitMapFullscreen = () => {
+  if (!mapFullscreen) return;
+  if (dialog.open) dialog.close();
+  else {
+    setMapFullscreen(false);
+    screen.querySelector(".map-expand")?.focus({ preventScroll: true });
+  }
+};
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && mapFullscreen && !dialog.open) {
+    event.preventDefault();
+    window.exitMapFullscreen();
+  }
+});
+
 function render() {
   const focused = document.activeElement;
   const action = screen.contains(focused) ? focused.dataset.action : null;
   const id = action ? focused.dataset.id : null;
+  if (tab !== "map") setMapFullscreen(false);
+  viewport.detach();
   screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, stats: statsPage, settings: settingsPage }[tab]();
   if (tab === "map") {
     viewport.bind(screen.querySelector(".map-viewport"), routeMapPick);
+    updateFullscreenButton();
     updateReplay();
     setPlaybackButton();
   }
@@ -616,6 +650,9 @@ document.addEventListener("click", event => {
       break;
     case "map-replay-center":
       viewport.centerReplay();
+      break;
+    case "map-fullscreen":
+      setMapFullscreen(!mapFullscreen);
       break;
     case "map-fit":
       viewport.reset();

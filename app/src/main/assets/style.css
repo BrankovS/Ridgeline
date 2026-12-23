@@ -310,3 +310,48 @@ dialog .review-heading h2 { font-size: 20px; }
 .map-marker[data-map-trip]:focus-visible :is(circle, rect) { stroke: #48ceff; stroke-width: 2.4px; }
 .map-marker.label text { fill: #202846; stroke: #f4f9ee; paint-order: stroke fill; stroke-linejoin: round; }
 .map-label-leader { stroke: #35435c; stroke-width: 1.1px; vector-effect: non-scaling-stroke; }
+
+.map-center { top: 202px; }
+.map-expand svg { width: 19px; height: 19px; }
+.map-bottom > .map-credit { margin-top: 6px; }
+
+body.map-fullscreen { overflow: hidden; }
+.map-fullscreen #tabs, .map-fullscreen #screen > :not(.map-stage) { display: none; }
+.map-fullscreen .map-stage { position: fixed; inset: 0; z-index: 3; background: var(--bg); }
+.map-fullscreen .map-viewport { position: absolute; inset: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+.map-fullscreen .map-toolbar {
+  position: absolute;
+  z-index: 1;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  margin: 0;
+  width: fit-content;
+}
+.map-fullscreen .map-toolbar select { min-height: 40px; }
+.map-fullscreen .map-viewport :is(.map-compass, .map-zoom, .map-center) { right: max(10px, env(safe-area-inset-right)); }
+.map-fullscreen .map-compass { top: calc(max(10px, env(safe-area-inset-top)) + 48px); }
+.map-fullscreen .map-zoom { top: calc(max(10px, env(safe-area-inset-top)) + 98px); }
+.map-fullscreen .map-zoom button { width: 43px; height: 41px; }
+.map-fullscreen .map-center { top: calc(max(10px, env(safe-area-inset-top)) + 272px); width: 43px; height: 41px; }
+.map-fullscreen .map-scale { top: calc(max(10px, env(safe-area-inset-top)) + 48px); bottom: auto; left: max(10px, env(safe-area-inset-left)); }
+.map-fullscreen .map-notice { top: calc(max(10px, env(safe-area-inset-top)) + 90px); }
+.map-fullscreen .map-bottom {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(415px, calc(100% - 20px));
+  margin: 0 auto;
+  pointer-events: none;
+}
+.map-fullscreen .map-bottom > * { pointer-events: auto; }
+.map-fullscreen .map-bottom .replay-panel { background: #101a39ed; margin: 0; }
+.map-fullscreen .map-route-legend { display: none; }
+.map-fullscreen .map-bottom .map-credit { width: fit-content; padding: 2px 6px; margin: 4px auto 0; border-radius: 6px; background: #101a39ef; }
+@media (max-height: 440px) {
+  .map-fullscreen .map-bottom { margin-left: 0; width: min(415px, calc(100% - 78px)); }
+  .map-fullscreen .map-compass { display: none; }
+  .map-fullscreen .map-zoom { top: calc(max(10px, env(safe-area-inset-top)) + 44px); }
+  .map-fullscreen .map-center { top: calc(max(10px, env(safe-area-inset-top)) + 218px); }
+}
