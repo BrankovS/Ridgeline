@@ -31,7 +31,7 @@ final class MapJobs {
                 synchronized (this) {
                     previousQuery = cleaned;
                     previousResults = result;
-                    search = with(message("done", ""), "places", result);
+                    search = with(message("done", result.optJSONObject(0) != null && result.optJSONObject(0).optBoolean("resort") ? "Resorts · OpenSkiMap.org" : ""), "places", result);
                 }
             } catch (IOException | JSONException | RuntimeException error) {
                 android.util.Log.w("Ridgeline", "Map search failed", error);
@@ -48,20 +48,41 @@ final class MapJobs {
         } catch (IOException invalid) {
             return false;
         }
+        JSONObject resort = new JSONObject();
+        for (int i = 0; previousResults != null && i < previousResults.length(); i++) {
+            JSONObject place = previousResults.optJSONObject(i);
+            if (place != null && place.optDouble("lat") == lat && place.optDouble("lon") == lon) resort = place;
+        }
+        final JSONObject link = resort;
         download = message("working", "Starting map download…");
         new Thread(() -> {
+            String id = null;
+            java.util.concurrent.FutureTask<JSONObject> pistes = null;
             try {
-                JSONObject pack = TerrainDownload.build(name.trim(), lat, lon, width, progress -> {
+                TerrainDownload.Area area = TerrainDownload.Area.around(lat, lon, width);
+                pistes = TerrainDownload.startPistes(area);
+                JSONObject pack = TerrainDownload.terrain(name.trim(), area, width, progress -> {
                     synchronized (this) { download = message("working", progress); }
                 });
-                String id = maps.savePack(pack);
-                synchronized (this) { download = message("working", "Looking for an illustrated piste map…"); }
-                boolean illustrated = maps.posters.download(id, TrailPoster.nearby(pack), name);
-                String description = pack.optBoolean("mappedFeatures") ? "Offline map downloaded."
-                    : "Terrain downloaded. Pistes and lifts were unavailable.";
-                description += illustrated ? " Piste plan saved." : " No matching plan. Try Map → Plan.";
-                synchronized (this) { download = with(message("done", description), "id", id); }
-            } catch (IOException | JSONException | RuntimeException error) {
+                pack.put("website", link.optString("website")).put("paperId", link.optString("paperId"));
+                if (!pistes.isDone()) {
+                    id = maps.savePack(pack);
+                    synchronized (this) {
+                        download = with(message("working", "Terrain ready · adding pistes and lifts…"), "id", id);
+                    }
+                }
+                try {
+                    JSONObject layer = pistes.get();
+                    JSONObject full = new JSONObject(pack.toString());
+                    for (String key : new String[]{"paths", "labels", "skiTracks"}) full.put(key, layer.get(key));
+                    id = maps.savePack(full.put("mappedFeatures", true), id);
+                    synchronized (this) { download = with(message("done", "Terrain and pistes saved offline."), "id", id); }
+                } catch (java.util.concurrent.ExecutionException | IOException | JSONException unavailable) {
+                    if (id == null) id = maps.savePack(pack);
+                    synchronized (this) { download = with(message("done", "Terrain saved. Pistes unavailable."), "id", id); }
+                }
+            } catch (Exception error) {
+                if (pistes != null) pistes.cancel(true);
                 android.util.Log.w("Ridgeline", "Map download failed", error);
                 synchronized (this) { download = message("error", "Could not download this map. Check your connection and try again."); }
             }
@@ -69,15 +90,14 @@ final class MapJobs {
         return true;
     }
 
-    synchronized boolean fetchPoster(OfflineMaps maps, String id, String query) {
-        if (id == null || !id.matches("faschina|[0-9a-f-]{36}") || query == null || query.trim().length() < 2 ||
-            query.length() > 120 || "working".equals(poster.optString("state"))) return false;
-        poster = with(message("working", "Downloading piste plan…"), "id", id);
+    synchronized boolean importPoster(OfflineMaps maps, String id, android.net.Uri uri) {
+        if (id == null || "working".equals(poster.optString("state"))) return false;
+        poster = with(message("working", "Preparing your offline plan…"), "id", id);
         new Thread(() -> {
-            boolean ok = maps.posters.download(id, query.trim(), "");
+            boolean ok = maps.importPlan(id, uri);
             synchronized (this) {
                 poster = with(message(ok ? "done" : "error", ok ? "Piste plan saved offline." :
-                    "Could not load a plan. Check your connection or try another resort name or map number."), "id", id);
+                    "Could not import this plan. Choose an unprotected PDF or image up to 35 MB."), "id", id);
             }
         }, "Ridgeline piste plan").start();
         return true;

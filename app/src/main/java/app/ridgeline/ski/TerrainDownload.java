@@ -11,6 +11,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.concurrent.*;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -46,7 +47,61 @@ final class TerrainDownload {
         int count() { return (x1 - x0 + 1) * (y1 - y0 + 1); }
     }
 
+    static JSONArray resorts(JSONArray features) throws JSONException {
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < features.length() && result.length() < 8; i++) {
+            JSONObject feature = features.optJSONObject(i);
+            if (feature == null) continue;
+            JSONObject p = feature.optJSONObject("properties"), geometry = feature.optJSONObject("geometry");
+            if (p == null || geometry == null || !"skiArea".equals(p.optString("type")) || p.isNull("name")) continue;
+            JSONArray coords = geometry.optJSONArray("coordinates");
+            if (coords == null) continue;
+            double[] bounds = {180, 90, -180, -90};
+            extend(coords, bounds, 0);
+            if (bounds[0] > bounds[2]) continue;
+            String name = p.optString("name");
+            JSONArray places = p.optJSONArray("places");
+            JSONObject first = places == null ? null : places.optJSONObject(0);
+            String country = first == null ? "" : first.optString("iso3166_1Alpha2");
+            int before = result.length();
+            addPlace(result, country.isEmpty() ? name : name + ", " + country,
+                (bounds[1]+bounds[3])/2, (bounds[0]+bounds[2])/2);
+            if (result.length() == before) continue;
+            JSONObject place = result.getJSONObject(before).put("resort", true);
+            JSONArray sources = p.optJSONArray("sources"), websites = p.optJSONArray("websites");
+            if (websites != null && websites.optString(0).startsWith("https://"))
+                place.put("website", websites.optString(0));
+            for (int k = 0; sources != null && k < sources.length(); k++) {
+                JSONObject src = sources.optJSONObject(k);
+                if (src != null && "skimap.org".equals(src.optString("type")) && src.optString("id").matches("[0-9]{1,9}"))
+                    place.put("paperId", src.optString("id"));
+            }
+        }
+        return result;
+    }
+
+    private static void extend(JSONArray coordinates, double[] b, int depth) {
+        if (depth > 4) return;
+        if (coordinates.optJSONArray(0) != null) {
+            for (int i = 0; i < coordinates.length(); i++) {
+                JSONArray child = coordinates.optJSONArray(i);
+                if (child != null) extend(child, b, depth+1);
+            }
+            return;
+        }
+        double x = coordinates.optDouble(0), y = coordinates.optDouble(1);
+        if (!(Math.abs(x) <= 180 && Math.abs(y) <= 90)) return;
+        b[0] = Math.min(x,b[0]); b[1] = Math.min(y,b[1]);
+        b[2] = Math.max(x,b[2]); b[3] = Math.max(y,b[3]);
+    }
+
     static JSONArray search(String query) throws IOException, JSONException {
+        try {
+            JSONArray found = resorts(new JSONArray(text("https://api.openskimap.org/search?query=" + encode(query), 3000000)));
+            if (found.length() > 0) return found;
+        } catch (IOException | JSONException unavailable) {
+            android.util.Log.w("Ridgeline", "Resort search unavailable", unavailable);
+        }
         try {
             JSONArray found = new JSONArray(text("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q="
                 + encode(query), 300_000));
@@ -85,32 +140,28 @@ final class TerrainDownload {
         list.put(new JSONObject().put("name", name.substring(0, Math.min(120, name.length()))).put("lat", lat).put("lon", lon));
     }
 
-    static JSONObject build(String name, double lat, double lon, int widthKm, Consumer<String> progress)
+    static FutureTask<JSONObject> startPistes(Area area) {
+        FutureTask<JSONObject> task = new FutureTask<>(() -> {
+            JSONObject paths = new JSONObject();
+            JSONArray labels = new JSONArray(), tracks = new JSONArray();
+            features(area, paths, labels, tracks);
+            return new JSONObject().put("paths", paths).put("labels", labels).put("skiTracks", tracks);
+        });
+        new Thread(task, "Ridgeline pistes").start();
+        return task;
+    }
+
+    static JSONObject terrain(String name, Area area, int widthKm, Consumer<String> progress)
         throws IOException, JSONException {
-        Area area = Area.around(lat, lon, widthKm);
         TileRange tiles = tiles(area);
         float[][] elevations = heights(area, tiles, progress);
         float metersPerPixel = widthKm * 1000f / GRID;
         String relief = TerrainRaster.render(elevations, metersPerPixel);
 
-        progress.accept("Downloading pistes, lifts, and place names…");
-        JSONObject paths = new JSONObject();
-        JSONArray labels = new JSONArray();
-        JSONArray skiTracks = new JSONArray();
-        boolean mappedFeatures = true;
-        try {
-            features(area, paths, labels, skiTracks);
-        } catch (IOException | JSONException error) {
-            android.util.Log.w("Ridgeline", "Ski features download unavailable", error);
-            mappedFeatures = false;
-            paths = new JSONObject();
-            labels = new JSONArray();
-            skiTracks = new JSONArray();
-        }
         return new JSONObject().put("format", "ridgeline-terrain-1").put("name", name)
             .put("bounds", new JSONArray().put(area.west).put(area.south).put(area.east).put(area.north))
-            .put("width", GRID).put("height", GRID).put("relief", relief).put("paths", paths)
-            .put("labels", labels).put("skiTracks", skiTracks).put("mappedFeatures", mappedFeatures)
+            .put("width", GRID).put("height", GRID).put("relief", relief).put("paths", new JSONObject())
+            .put("labels", new JSONArray()).put("skiTracks", new JSONArray()).put("mappedFeatures", false)
             .put("attribution", new JSONObject().put("map", "© OpenStreetMap contributors (ODbL)")
                 .put("mapSource", "https://www.openstreetmap.org/copyright").put("elevation", "Mapzen Terrain Tiles")
                 .put("elevationSource", "https://registry.opendata.aws/terrain-tiles/"));
@@ -129,11 +180,18 @@ final class TerrainDownload {
         int sourceWidth = (tiles.x1 - tiles.x0 + 1) * 256, sourceHeight = (tiles.y1 - tiles.y0 + 1) * 256;
         float[] source = new float[sourceWidth * sourceHeight];
         int[] pixels = new int[256 * 256];
-        int complete = 0;
-        for (int ty = tiles.y0; ty <= tiles.y1; ty++) {
-            for (int tx = tiles.x0; tx <= tiles.x1; tx++) {
-                progress.accept("Downloading terrain " + (++complete) + " of " + tiles.count() + "…");
-                byte[] bytes = bytes(TERRAIN + tiles.zoom + "/" + tx + "/" + ty + ".png", 500_000);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            ArrayList<Future<byte[]>> requests = new ArrayList<>();
+            for (int ty = tiles.y0; ty <= tiles.y1; ty++) for (int tx = tiles.x0; tx <= tiles.x1; tx++) {
+                String url = TERRAIN + tiles.zoom + "/" + tx + "/" + ty + ".png";
+                requests.add(pool.submit(() -> bytes(url, 500_000)));
+            }
+            int complete = 0;
+            for (int ty = tiles.y0; ty <= tiles.y1; ty++) {
+                for (int tx = tiles.x0; tx <= tiles.x1; tx++) {
+                progress.accept("Downloading terrain " + (complete + 1) + " of " + tiles.count() + "…");
+                byte[] bytes = requests.get(complete++).get();
                 Bitmap image = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
                 if (image == null || image.getWidth() != 256 || image.getHeight() != 256) throw new IOException("Invalid elevation tile");
                 image.getPixels(pixels, 0, 256, 0, 0, 256, 256);
@@ -145,6 +203,12 @@ final class TerrainDownload {
                 }
             }
         }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IOException(error);
+        } catch (ExecutionException error) {
+            throw new IOException(error.getCause());
+        } finally { pool.shutdownNow(); }
         progress.accept("Drawing shaded relief and contours…");
         int global = 256 << tiles.zoom;
         float[][] result = new float[GRID][GRID];
@@ -321,8 +385,9 @@ final class TerrainDownload {
 
     private static byte[] bytes(String source, int max) throws IOException {
         HttpURLConnection request = (HttpURLConnection) new URL(source).openConnection();
-        request.setConnectTimeout(12_000);
-        request.setReadTimeout(24_000);
+        boolean search = source.startsWith("https://api.openskimap.org/");
+        request.setConnectTimeout(search ? 3500 : 12000);
+        request.setReadTimeout(search ? 5000 : 24000);
         request.setInstanceFollowRedirects(false);
         request.setRequestProperty("User-Agent", "Ridgeline-Ski-Tracker/1.4 (Android offline ski maps)");
         try {

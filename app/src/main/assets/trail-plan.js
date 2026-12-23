@@ -7,33 +7,33 @@ function trailPlan(area) {
   const job = mapJobsState.poster;
   const busy = job?.state === "working";
   const progress = job?.id === area.id ? Terrain.escape(job.message) : "";
-  const name = area.name.split(",")[0].trim();
-  const search = '<form id="plan-search"><label for="plan-query">Resort name or SkiMap.org map number</label>' +
-    '<div class="map-search-line"><input id="plan-query" type="search" maxlength="120" minlength="2" required placeholder="Lech or #31536" value="' +
-    Terrain.escape(/^[0-9+.-]+$/.test(name) ? "" : name) + '">' +
-    '<button class="primary" type="submit"' + (busy || !android?.downloadPlan ? " disabled" : "") + '>Download</button></div>' +
-    '<p class="page-copy">Search by village or enter # followed by the map number. A successful download replaces this area’s plan.</p></form>';
+  const link = (url, label) => button(Terrain.escape(label), "secondary", "share", "plan-website",
+    'data-url="' + Terrain.escape(url) + '"');
+  let links = "";
+  try {
+    const site = new URL(area.website);
+    if (site.protocol === "https:" && !site.username && !site.password) links += link(site.href, site.hostname);
+  } catch (_) { /* Older and coordinate-based packs may have no website. */ }
+  const archive = /^\d+$/.test(area.paperId) ? "skiareas/view/" + area.paperId :
+    "search/results?query=" + encodeURIComponent(area.name.split(",")[0]);
+  links += link("https://skimap.org/" + archive, "SkiMap.org");
+  const search = '<div class="plan-import">' +
+    button("Import PDF or image", "primary", "download", "plan-import", busy || !android?.importPlan ? "disabled" : "") +
+    '<p class="page-copy">Choose a file up to 35 MB. The first four pages are saved offline' +
+    (title ? ' and replace your current plan' : '') + '.</p>' +
+    (android?.planWebsite ? '<h3>Find a plan online</h3>' + links : '') + '</div>';
   const content = title ? '<div class="map-viewport plan-frame"><img alt="Illustrated piste plan" draggable="false" src="https://plans.invalid/' +
     encodeURIComponent(area.id) + '?page=0&v=' + Date.now() + '"><div class="map-zoom">' +
     button("", "map-expand", "expand", "map-fullscreen", 'aria-label="Fullscreen map"') +
     button("", "", "plus", "plan-in", 'aria-label="Zoom in"') + button("", "", "minus", "plan-out", 'aria-label="Zoom out"') +
     button("", "", "fit", "plan-fit", 'aria-label="Fit plan"') + '</div>' + flip + '</div>' +
     '<div class="plan-credit">' + Terrain.escape(title) + '</div>' :
-    '<div class="surface empty">' + icon("mountain") + '<h3>No piste plan saved</h3><p>Look up an illustrated map for ' + Terrain.escape(area.name) + '.</p>' +
+    '<div class="surface empty">' + icon("mountain") + '<h3>No piste plan saved</h3><p>Add an illustrated map for ' + Terrain.escape(area.name) + '.</p>' +
     (mapFullscreen ? button("Exit fullscreen", "secondary", "collapse", "map-fullscreen") : "") + '</div>';
   return content + '</div><div class="plan-tools"><p class="page-copy" role="status">' + progress + '</p>' +
     (title ? '<p class="page-copy">Illustrated map · not to scale. Check local signs for current connections and closures.</p>' +
       disclosure("replace-plan", "Change piste plan", "download", search) : search) + '</div>';
 }
-
-document.addEventListener("submit", event => {
-  if (event.target.id !== "plan-search") return;
-  event.preventDefault();
-  const query = event.target.querySelector("input").value.trim();
-  if (!android?.downloadPlan?.(mapArea, query)) return notify("Enter a resort name or wait for the current download.");
-  mapJobFrame = "";
-  mapJobStatus();
-});
 
 let planObserver;
 function bindPlan() {

@@ -28,7 +28,7 @@ final class OfflineMaps {
         posters = new TrailPoster(directory);
     }
 
-    String pack(String id) throws IOException {
+    synchronized String pack(String id) throws IOException {
         if ("faschina".equals(id)) {
             try (InputStream input = context.getAssets().open("maps/faschina.json")) {
                 return new String(read(input), StandardCharsets.UTF_8);
@@ -47,7 +47,8 @@ final class OfflineMaps {
             try {
                 JSONObject map = new JSONObject(pack(id));
                 catalog.put(new JSONObject().put("id", id).put("name", map.getString("name"))
-                    .put("bounds", map.getJSONArray("bounds")));
+                    .put("bounds", map.getJSONArray("bounds")).put("website", map.optString("website"))
+                    .put("paperId", map.optString("paperId")));
             } catch (IOException | JSONException error) {
                 android.util.Log.w("Ridgeline", "Unable to list offline map", error);
             }
@@ -55,7 +56,7 @@ final class OfflineMaps {
         return catalog;
     }
 
-    boolean delete(String id) {
+    synchronized boolean delete(String id) {
         if (id == null || !id.matches("[0-9a-f-]{36}")) return false;
         AtomicFile entry = new AtomicFile(new File(directory, id + ".json"));
         if (!entry.getBaseFile().isFile()) return false;
@@ -63,6 +64,13 @@ final class OfflineMaps {
         if (entry.getBaseFile().exists()) return false;
         posters.delete(id);
         return true;
+    }
+
+    boolean importPlan(String id, Uri uri) {
+        try {
+            String name = new JSONObject(pack(id)).getString("name");
+            return posters.importFile(id, context.getContentResolver(), uri, name);
+        } catch (IOException | JSONException | RuntimeException error) { return false; }
     }
 
     String importPack(Uri source) throws IOException, JSONException {
@@ -76,11 +84,17 @@ final class OfflineMaps {
     }
 
     String savePack(JSONObject map) throws IOException, JSONException {
+        return savePack(map, null);
+    }
+
+    synchronized String savePack(JSONObject map, String existing) throws IOException, JSONException {
+        if (existing != null && (!existing.matches("[0-9a-f-]{36}") || !new File(directory, existing + ".json").isFile()))
+            throw new IOException("Region removed");
         validate(map);
         byte[] bytes = map.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > SIZE_LIMIT) throw new IOException("Offline map is too large");
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create map directory");
-        String id = UUID.randomUUID().toString();
+        String id = existing == null ? UUID.randomUUID().toString() : existing;
         AtomicFile target = new AtomicFile(new File(directory, id + ".json"));
         FileOutputStream output = target.startWrite();
         try {

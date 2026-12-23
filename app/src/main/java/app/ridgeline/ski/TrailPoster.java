@@ -39,39 +39,25 @@ final class TrailPoster {
         } catch (IOException invalid) { zip.close(); throw invalid; }
     }
 
-    static String nearby(JSONObject pack) {
-        String name = pack.optString("name").split(",")[0].trim();
-        if (!name.matches("[+0-9. -]+")) return name;
-        JSONArray labels = pack.optJSONArray("labels");
-        String nearest = "";
-        double best = Double.MAX_VALUE;
-        for (int i = 0; labels != null && i < labels.length(); i++) {
-            JSONObject label = labels.optJSONObject(i);
-            if (label == null || !"place".equals(label.optString("kind"))) continue;
-            double distance = Math.hypot(label.optDouble("x") - pack.optInt("width") / 2.,
-                label.optDouble("y") - pack.optInt("height") / 2.);
-            if (distance < best) { best = distance; nearest = label.optString("name"); }
-        }
-        return nearest;
-    }
-
-    boolean download(String id, String query, String region) {
-        if (query.isEmpty()) return false;
+    boolean importFile(String id, android.content.ContentResolver resolver, android.net.Uri uri, String name) {
         File tmp = null;
-
         try {
-            TrailArchive.Match match = TrailArchive.find(query, region);
-            if (match == null) return false;
             if (!directory.exists() && !directory.mkdirs()) return false;
             tmp = File.createTempFile("poster", ".tmp", directory);
-            try (FileOutputStream stream = new FileOutputStream(tmp)) {
-                TrailArchive.fetch("skimaps/view/" + match.id, stream, 35000000);
+            try (InputStream input = resolver.openInputStream(uri);
+                 FileOutputStream stream = new FileOutputStream(tmp)) {
+                if (input == null) return false;
+                byte[] buffer = new byte[16384];
+                int n, remaining = 35000000;
+                while ((n = input.read(buffer)) != -1) {
+                    if ((remaining -= n) < 0) return false;
+                    stream.write(buffer, 0, n);
+                }
             }
-            return store(id, match.label + " · SkiMap.org / " + match.id, tmp);
+            return store(id, name + " · Imported plan", tmp);
         } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
             return false;
         } finally {
-
             if (tmp != null) tmp.delete();
         }
     }

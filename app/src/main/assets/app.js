@@ -338,12 +338,18 @@ function mapJobStatus() {
   }
   if (tab === "map" && mapLayer === "plan" && JSON.stringify(previous.poster) !== JSON.stringify(mapJobsState.poster)) render();
   const job = mapJobsState.download;
-  if (job?.state === "done" && job.id && job.id !== lastDownloadedMap) {
+  if (job?.id && job.id !== lastDownloadedMap) {
     lastDownloadedMap = job.id;
     try { localStorage.setItem("ridgeline-last-downloaded-map", JSON.stringify(job.id)); } catch (_) {}
     mapCatalog = loadMapCatalog();
+    if (!mapCatalog.some(area => area.id === job.id)) return;
+    if (mapLayer === "plan") mapLayer = "terrain";
     selectMap(job.id);
     if (dialog.querySelector("#map-search") && dialog.open) dialog.close();
+    notify(job.message);
+  } else if (job?.state === "done" && previous.download?.state === "working" && previous.download.id === job.id) {
+    mapCache.delete(job.id);
+    if (tab === "map" && mapArea === job.id && mapLayer !== "plan") render();
     notify(job.message);
   }
   showMapJob();
@@ -354,7 +360,7 @@ function openMapDownload() {
       button("Done", "primary", "", "close"));
     return;
   }
-  modal("Download a ski area", "Search for a place or enter latitude, longitude. Includes an offline SkiMap.org piste plan when available. Search by resort name for the best match.",
+  modal("Download a ski area", "Search for a place or enter latitude, longitude. Terrain and pistes download together. Add an illustrated PDF or image in Plan.",
     '<form id="map-search" class="map-search-form"><label for="map-query">Resort or coordinates</label>' +
     '<div class="map-search-line"><input id="map-query" type="search" maxlength="120" required placeholder="Place name or 47.2, 10.1">' +
     '<button type="submit" class="secondary">Search</button></div></form>' +
@@ -474,7 +480,7 @@ function mapPage() {
     const match = catalog.find(area => area.bounds && coversRoute(area, item.path));
     if (match) mapArea = match.id;
   }
-  loadTerrain(mapArea);
+  if (mapLayer !== "plan") loadTerrain(mapArea);
   const { points, covered, terrainLayer, visiblePack, key } = mapScene(item);
   const plan = mapLayer === "plan";
   const browsing = mapLayer === "pistes";
@@ -498,9 +504,10 @@ function mapPage() {
   const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + (!plan && !terrainLayer) + '"');
   const heading = '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (plan ? "Piste plan" : browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(plan ? area.name : copy) + '</p></div>' +
-    '</header>' + disclosure("offline", "Offline maps & GPX", "download",
-    '<div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
-    '</select></div>' +
+    '</header>' +
+    '<div class="map-area resort-picker"><label for="offline-area">Resort</label><select id="offline-area">' + options +
+    '</select>' + button("", "icon-button", "download", "map-download-open", 'aria-label="Add resort"') + '</div>' +
+    disclosure("offline", "Offline maps & GPX", "download",
     '<div class="map-footer">' + button("Download map", "secondary map-import", "download", "map-download-open") +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
@@ -520,7 +527,7 @@ function mapPage() {
       '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
     '</div></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
-    (visiblePack?.mappedFeatures === false ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
+    (visiblePack?.mappedFeatures === false && !(mapJobsState.download?.id === mapArea && mapJobsState.download.state === "working") ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
     (browsing && visiblePack && !network.items.length && visiblePack.mappedFeatures !== false
       ? '<p class="map-job-status">No piste details in this pack. Download the area again for mapped numbers and connectors.</p>' : "") +
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "");
@@ -701,6 +708,7 @@ function loadHistory() {
   if (android) history = JSON.parse(android.history());
 }
 window.onRidgelineEvent = event => {
+  if (event === "plan-error") { notify("Could not open the plan or file picker."); return; }
   if (memoryEvent(event) || handleExtraEvent(event) || handleVideoEvent(event)) return;
   if (event === "comparison-file-size" || event === "comparison-file-error") {
     notify(event === "comparison-file-size" ? "Choose a GPX file under 6 MB." : "Could not read the GPX file.");
@@ -813,6 +821,12 @@ document.addEventListener("click", event => {
       break;
     case "reset-runs":
       saveRunCount(true);
+      break;
+    case "plan-import":
+      android?.importPlan(mapArea);
+      break;
+    case "plan-website":
+      android?.planWebsite(control.dataset.url);
       break;
     case "map-plan":
       stopReplay();

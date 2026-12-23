@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     private static final int LOCATION = 11;
     private static final int NOTIFICATIONS = 12;
     private static final int EXPORT = 13;
+    private static final int IMPORT_PLAN = 21;
+    private String pendingPlan;
     private static final int IMPORT_MAP = 14;
     private static final int IMPORT_VIDEO = 15;
     private static final int SAVE_HUD_VIDEO = 16;
@@ -80,6 +82,7 @@ public class MainActivity extends Activity {
         comparisonRoutes = new ComparisonRoutes(this);
         videos = new SessionVideos(this);
         if (state != null) {
+            pendingPlan = state.getString("planArea");
             pendingVideoSession = state.getString("videoSession");
             pendingPhotoSession = state.getString("photoSession");
             pendingPhotoAnchor = state.getLong("photoAnchor");
@@ -108,6 +111,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString("planArea", pendingPlan);
         state.putString("videoSession", pendingVideoSession);
         state.putString("photoSession", pendingPhotoSession);
         state.putLong("photoAnchor", pendingPhotoAnchor);
@@ -382,6 +386,13 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && result != null && result.getData() != null) VIDEO_EXPORTS.save(this, result.getData());
             return;
         }
+        if (requestCode == IMPORT_PLAN) {
+            String id = pendingPlan;
+            pendingPlan = null;
+            if (resultCode == RESULT_OK && result != null && result.getData() != null &&
+                !MAP_JOBS.importPoster(offlineMaps, id, result.getData())) sendToPage("plan-error");
+            return;
+        }
         if (requestCode == IMPORT_MAP) {
             if (resultCode != RESULT_OK || result == null || result.getData() == null) return;
             Uri source = result.getData();
@@ -630,8 +641,27 @@ public class MainActivity extends Activity {
             runOnUiThread(VIDEO_EXPORTS::cancelOrDiscard);
         }
         @JavascriptInterface public String planLabel(String id) { return offlineMaps.posters.label(id); }
-        @JavascriptInterface public boolean downloadPlan(String id, String query) {
-            return MAP_JOBS.fetchPoster(offlineMaps, id, query);
+        @JavascriptInterface public void importPlan(String id) {
+            runOnUiThread(() -> {
+                if (id == null || !id.matches("faschina|[0-9a-f-]{36}")) return;
+                pendingPlan = id;
+                try {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "image/*"});
+                    startActivityForResult(picker, IMPORT_PLAN);
+                } catch (ActivityNotFoundException error) { pendingPlan = null; sendToPage("plan-error"); }
+            });
+        }
+        @JavascriptInterface public void planWebsite(String url) {
+            runOnUiThread(() -> {
+                try {
+                    java.net.URI address = java.net.URI.create(url);
+                    if (!"https".equals(address.getScheme()) || address.getHost() == null || address.getUserInfo() != null)
+                        throw new IllegalArgumentException();
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address.toASCIIString()))
+                        .addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (RuntimeException error) { sendToPage("plan-error"); }
+            });
         }
         @JavascriptInterface public String mapCatalog() { return offlineMaps.list().toString(); }
         @JavascriptInterface public String mapJobs() { return MAP_JOBS.status(); }
