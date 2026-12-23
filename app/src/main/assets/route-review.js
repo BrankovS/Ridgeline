@@ -253,13 +253,12 @@ const RouteReview = (() => {
     const factor = measures[type][settings.imperial ? 1 : 0];
     const start = points[0]?.[axis], end = points.at(-1)?.[axis];
     const sections = [], gaps = [];
-    if (key === "alt") {
-      for (let i = 1; i < points.length; i++) {
-        if (shortBreak(points[i-1], points[i])) gaps.push([points[i-1], points[i]]);
-      }
-    }
     let segment = null, min = Infinity, max = -Infinity;
-    for (const point of points) {
+    for (const [index, point] of points.entries()) {
+      // Stationary fixes may share a distance. Join the visible endpoints.
+      if (key === "alt" && segment && shortBreak(points[index - 1], point)) {
+        gaps.push([segment.at(-1), point]);
+      }
       if (point.split || !Number.isFinite(point[key])) segment = null;
       if (!Number.isFinite(point[key])) continue;
       if (!segment) { segment = []; sections.push(segment); }
@@ -293,18 +292,16 @@ const RouteReview = (() => {
     }
     const color = key === "alt" ? "#71e2ce" : "#f9be7e";
     const gradient = "profile-fill-" + type + (large ? "-detail" : "");
+    const stroke = 'fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+    const coords = point => x(point[axis]).toFixed(1) + "," + y(point[key] * factor).toFixed(1);
     const connectors = gaps.map(([a,b]) =>
-      '<path class="profile-gap" d="M' + x(a[axis]) + ' ' + y(a.alt * factor) +
-      'L' + x(b[axis]) + ' ' + y(b.alt * factor) +
-      '" fill="none" stroke="#f9be7e" stroke-width="1.8" pathLength="10" stroke-dasharray="2 2">' +
+      '<path class="profile-gap" d="M' + coords(a) + 'L' + coords(b) + '" ' + stroke + '>' +
       '<title>' + Math.round((b.t - a.t)/1000) + ' s without samples</title></path>').join("");
-    const note = gaps.length ? '<div class="gap-key">Dashed line · missing GPS samples</div>' : "";
     const lines = sections.filter(section => section.length > 1).map(section => {
       const points = chartSamples(section, key, axis);
-      const line = points.map(point => x(point[axis]).toFixed(1) + "," + y(point[key] * factor).toFixed(1)).join(" ");
+      const line = points.map(coords).join(" ");
       return '<polygon fill="url(#' + gradient + ')" points="' + x(points[0][axis]) + ',' + bottom + ' ' + line + ' ' +
-        x(points.at(-1)[axis]) + ',' + bottom + '"/><polyline points="' + line + '" fill="none" stroke="' + color +
-        '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+        x(points.at(-1)[axis]) + ',' + bottom + '"/><polyline points="' + line + '" ' + stroke + '/>';
     }).join("");
     return '<section class="profile ' + (large ? 'review-chart' : '') + '">' + heading + '<svg viewBox="0 0 350 ' + (bottom + 22) +
       '" role="img" aria-label="' + title + (axis === "t" ? ' over time' : ' over distance') + '" ' +
@@ -312,7 +309,7 @@ const RouteReview = (() => {
       '" x2="0%" y2="100%"><stop stop-color="' + color + '" stop-opacity=".36"/><stop offset="1" stop-color="' + color +
       '" stop-opacity=".025"/></linearGradient></defs><g stroke="#476477" stroke-opacity=".5" stroke-dasharray="3 4">' + grid.join("") +
       '</g><path d="M39 10V' + bottom + 'H334" fill="none" stroke="#547184"/>' + lines + connectors +
-      (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg>' + note + '</section>';
+      (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg></section>';
   }
 
   return { route, at, chart, clock, editedRun };

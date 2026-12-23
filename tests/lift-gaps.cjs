@@ -24,6 +24,14 @@ const {parts,points}=ride();
 assert.equal(parts.length,1);
 assert.equal(parts[0].distance,240);
 assert.equal(connectors(points),1);
+for (const axis of ["d", "t"]) {
+  const svg = review.chart(points,"alt",axis,axis==="t");
+  const bridge = svg.match(/<path class="profile-gap"[^>]+>/)[0];
+  const stroke = svg.match(/<polyline [^>]+? (fill="none"[^>]+?)\/>/)[1];
+  assert.ok(bridge.includes(stroke));
+  assert.doesNotMatch(bridge,/dasharray/);
+  assert.doesNotMatch(svg,/gap-key|Dashed line/);
+}
 assert.equal(connectors(points,"t"),1);
 assert.equal(connectors(points,"t","speed"),0);
 assert.equal(review.at(points,150000).gap,true);
