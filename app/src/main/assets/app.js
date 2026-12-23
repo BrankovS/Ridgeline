@@ -276,7 +276,7 @@ function sessionsPage() {
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><span class="date-block"><b>'+new Date(item.start).getDate()+'</b>'+new Date(item.start).toLocaleDateString(undefined,{month:"short"})+'</span><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + new Date(item.start).getFullYear() + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
-    '<div class="comparison-entry">' + button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
+    '<div class="comparison-entry">' + button("Holidays","secondary","sessions","holidays")+button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
     (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
 }
 function statsPage() {
@@ -499,6 +499,7 @@ function pickSkiTrack(index, focus = false) {
   chosenSkiTrack = index;
   render();
   if (focus) viewport.focusSkiTrack(feature);
+  if(feature.kind==="piste") pisteInfo(pack,feature);
 }
 function openSkiDirectory() {
   const pack = mapCache.get(mapArea);
@@ -533,7 +534,7 @@ function mapPage() {
   const hasRoute = !browsing && points.length > 1;
   const directory = network?.items.length
     ? '<div class="ski-map-info"><div><strong>' + Terrain.escape(chosen ? SkiMaps.describe(chosen) : "Pistes & lifts") +
-      '</strong><small>' + (chosen ? 'OpenStreetMap' : 'Solid pistes · dashed connectors and lifts') + '</small></div>' +
+      '</strong><small>' + (chosen ? 'OpenStreetMap' : 'Tap a piste for its profile and your runs') + '</small></div>' +
       button("Browse", "secondary", "", "ski-directory") + '</div>' : "";
 
   const area = catalog.find(entry => entry.id === mapArea);
@@ -882,6 +883,8 @@ document.addEventListener("click", event => {
   }
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if(action==="holidays") return holidayList();
+  if(action==="group-report") return groupPicker();
   if(action==="day-timeline") return dayTimeline(current);
   if(action==="repeat-runs") return repeatedRuns(current);
   if(action==="edit-section") return editSection(current);

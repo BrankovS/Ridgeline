@@ -109,8 +109,8 @@ function passportGlobe(canvas,world,countries,visits) {
   }
 }
 
-async function showPassport(onlyBadges=false) {
-  const entries=history.filter(h=>!h.sample);
+async function showPassport(onlyBadges=false,collection=null) {
+  const entries=collection?.entries||history.filter(h=>!h.sample);
   reviewDialog("Ski passport",'<p id="passport-load">Reading saved ski days…</p>');
   const status=dialog.querySelector("#passport-load");
   if (!entries.length && !onlyBadges) {status.textContent="Save a ski day to start collecting stamps.";return;}
@@ -169,8 +169,8 @@ async function showPassport(onlyBadges=false) {
     await waitFrame();
   }
   if (!status.isConnected || !dialog.open) return;
-  const badges=badgeCollection(entries,{days,countries,ranges,resorts,pistes,peaks},recordsFor(history));
-  if(onlyBadges) return showCollection(badges);
+  const badges=badgeCollection(entries,{days,countries,ranges,resorts,pistes,peaks},recordsFor(collection?.entries||history));
+  if(onlyBadges) return showCollection(badges,collection?.name);
   const earned=badges.filter(b=>b.earned).length;
   const print=(kind,name,visit,front=false)=>{
     const art=stampPrint(kind,name);
@@ -196,14 +196,14 @@ async function showPassport(onlyBadges=false) {
     '<div class="pass-counts">'+counts.map(([n,k])=>'<div><b>'+n+'</b>'+k+'</div>').join("")+'</div></article>'+
     (firstDay?'<section class="passport-page"><div>First tracks · '+Terrain.escape(formatDate(firstDay))+'</div>'+
       (seal?'<div class="entry-stamps">'+seal+'</div>':'')+'</section>':'<p>Record a downhill run to collect your first stamp.</p>');
-  reviewDialog("My passport",cover+
+  reviewDialog(collection?"Holiday passport":"My passport",cover+
     '<div class="pass-actions"><button class="secondary" id="pass-badges">'+icon("runs")+'Badges · '+earned+'/'+badges.length+'</button>'+
     (firstDay?'<button class="primary" id="pass-share">'+icon("share")+'Share passport</button>':'')+'</div>'+'<details class="passport-more"><summary>Expanded view</summary>'+
     style+'<div class="passport"><canvas width="1080" height="540" aria-label="World map of recorded ski days"></canvas>'+
     '</div>'+group("Mountain ranges",ranges)+
     group("Countries",countries)+group("Resorts",resorts)+group("Pistes",pistes)+group("Near peaks",peaks)+
     '<p class="page-copy">Tap a stamp for its first session. Download resort maps for piste matches and peaks within 100 m. Country and range estimates use Natural Earth data. Overlapping map areas can have different names.</p></details>');
-  dialog.querySelector("#pass-badges").onclick=()=>showCollection(badges);
+  dialog.querySelector("#pass-badges").onclick=()=>showCollection(badges,collection?.name);
   const share=dialog.querySelector("#pass-share");
   if(share) share.onclick=()=>sharePassport({counts,firstDay,earned,style:dna.style,stamps:featured});
   passportGlobe(dialog.querySelector("canvas"),world,countries,visits);

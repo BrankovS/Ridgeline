@@ -189,6 +189,7 @@ function comparisonPage() {
     '</select></div><div><label for="compare-guest">Second route</label><select id="compare-guest"><option value="">Choose an imported route</option>' +
     opts(imports, compare.route, entry => entry.name, compare.own?.id) + '</select></div><div class="comparison-manage">' +
     button("Import GPX", "primary", "", "compare-import") +
+    button("Group report","secondary","compare","group-report") +
     (compare.route ? button("Rename", "secondary", "", "compare-rename") + button("Remove", "secondary", "", "compare-remove") : "") +
     '</div></section>';
   const header = '<header class="terrain-heading comparison-heading">' +

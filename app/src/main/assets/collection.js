@@ -43,9 +43,9 @@ function badgeCollection(entries,places,records) {
   return badges;
 }
 
-function showCollection(badges){
+function showCollection(badges,holiday){
   const count=badges.filter(b=>b.earned).length;
-  reviewDialog("Badge collection",'<p>'+count+' of '+badges.length+' earned · All saved ski days</p>'+
+  reviewDialog("Badge collection",'<p>'+count+' of '+badges.length+' earned · '+Terrain.escape(holiday||'All saved ski days')+'</p>'+
     '<div class="stats-switch badge-tabs">'+["All","Earned","Locked"].map((label,i)=>'<button aria-pressed="'+(!i)+'">'+label+'</button>').join("")+'</div>'+
     '<div class="badge-list"></div><p class="page-copy">Resort, piste and peak matches use downloaded maps. Progress updates when you edit or delete sessions.</p>');
   const tabs=[...dialog.querySelectorAll(".badge-tabs button")];

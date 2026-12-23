@@ -15,7 +15,8 @@ function recapCard(day = null) {
     (day == null ? "Your winter in highlights" : formatDate(day)) + '</small></span>' + icon("chevron") + '</button>';
 }
 
-function showRecap(day) {
+function showRecap(day,holiday=null) {
+  recap.holiday=holiday;
   recap.day = Number.isFinite(day) ? day : null;
   recap.season = null;
   recap.records = null;
@@ -24,11 +25,11 @@ function showRecap(day) {
 }
 
 function recapData() {
-  const entries = recapEntries();
+  const entries = recap.holiday?.entries || recapEntries();
   const seasons = [...new Set(entries.map(entry => season(entry.start)))].sort().reverse();
   if (!seasons.includes(recap.season)) recap.season = seasons[0];
   const dayKey = t => new Date(t).toDateString();
-  const selected = entries.filter(entry => recap.day == null ? season(entry.start) === recap.season
+  const selected = recap.holiday ? entries : entries.filter(entry => recap.day == null ? season(entry.start) === recap.season
     : dayKey(entry.start) === dayKey(recap.day));
   const totals = { ski: 0, descent: 0, runs: 0, skiTime: 0 };
   const peaks = {};
@@ -90,8 +91,8 @@ function recapSlides(data) {
     ...(recap.day == null && longest ? [{ name: "Longest ski day", amount: value(longest.ski, "distance"), unit: unit("distance"),
       color: "ember", glyph: "sessions",
       story: days > 1 ? "You skied " + Math.round(100 * longest.ski / totals.ski) + "% of your season’s distance on this day." :
-        "Your first ski day of the season, down to the last run.", details: [["Date", formatDate(longest.start)], ["Season", recap.season]],
-      action: button("View this ski day", "secondary", "", "recap-day", 'data-id="' + longest.start + '"') }] : []),
+        "Your first ski day of the season, down to the last run.", details: [["Date", formatDate(longest.start)], recap.holiday?["Ski days",days]:["Season", recap.season]],
+      action: recap.holiday?"":button("View this ski day", "secondary", "", "recap-day", 'data-id="' + longest.start + '"') }] : []),
     ...(run ? [{ name: "Longest run", amount: value(run.amount, "distance"), unit: unit("distance"),
       color: "gold", glyph: "runs", story: "Run " + run.trip.number + " on " + shortDate(run.item.start) +
         " was your longest descent " + (seasonView ? "this season." : "of the day."),
@@ -121,10 +122,10 @@ function alpineScene(index) {
 
 function renderRecap() {
   const data = recapData();
-  const heading = recap.day == null ? "Season Recap" : "Ski Day Recap";
+  const heading = recap.holiday ? "Holiday recap" : recap.day == null ? "Season Recap" : "Ski Day Recap";
   const demo = data.selected.some(entry => entry.sample);
   dialog.setAttribute("aria-labelledby", "recap-title");
-  const period = recap.day == null && data.seasons.length > 1
+  const period = recap.holiday ? "<span>"+Terrain.escape(recap.holiday.name)+"</span>" : recap.day == null && data.seasons.length > 1
     ? '<label class="sr-only" for="recap-season">Ski season</label><select id="recap-season">' +
       data.seasons.map(item => '<option' + (item === recap.season ? ' selected' : '') + '>' + item + '</option>').join("") + '</select>'
     : '<span>' + (recap.day == null ? recap.season ?? "" : formatDate(recap.day)) + '</span>';
@@ -137,6 +138,7 @@ function renderRecap() {
     const slides = recapSlides(data);
     recap.index = Math.min(recap.index, slides.length - 1);
     const slide = slides[recap.index];
+    if(recap.holiday) slide.story=slide.story.replaceAll("season","holiday");
     const progress = slides.map((card, index) => button("", "recap-step", "", "recap-jump",
       'data-step="' + index + '" aria-label="' + card.name + '" aria-current="' + (index === recap.index) + '"')).join("");
     const stats = slide.details.map(([label, amount]) => '<div><dt>' + label + '</dt><dd>' + amount + '</dd></div>').join("");
@@ -150,8 +152,8 @@ function renderRecap() {
       button("Next", "primary", "chevron", "recap-next", recap.index === slides.length - 1 ? "disabled" : "") +
       (!demo ? button("Share recap", "secondary", "share", "recap-share") +
         button("Share summary card", "secondary", "share", "recap-summary-card") : "") +
-      '</footer>' + milestoneBadges(data.records, recap.day == null ? "Your season badges" : "Your badges today") +
-      (!demo && recap.day == null ? '<details class="all-records"><summary>All-time records & badges</summary>' + personalRecords() + '</details>' : "");
+      '</footer>' + milestoneBadges(data.records, recap.holiday ? "Holiday badges" : recap.day == null ? "Your season badges" : "Your badges today") +
+      (!demo && !recap.holiday && recap.day == null ? '<details class="all-records"><summary>All-time records & badges</summary>' + personalRecords() + '</details>' : "");
   }
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -169,7 +171,7 @@ function moveRecap(index, focus) {
 
 async function shareRecap() {
   const { totals, days, peaks } = recapData();
-  const heading = recap.day == null ? "Ridgeline · " + recap.season : "Ridgeline · " + formatDate(recap.day);
+  const heading = recap.holiday ? recap.holiday.name : recap.day == null ? "Ridgeline · " + recap.season : "Ridgeline · " + formatDate(recap.day);
   const dayCount = recap.day == null ? days + (days === 1 ? " ski day · " : " ski days · ") : "";
   const text = heading + "\n" + dayCount + measured(totals.ski, "distance") + " downhill · " +
     totals.runs + (totals.runs === 1 ? " run" : " runs") + "\n" + measured(totals.descent, "height") + " vertical descent" +

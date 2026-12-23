@@ -37,8 +37,8 @@ function recordsFor(entries) {
   return records;
 }
 
-function personalRecords() {
-  const records = recordsFor(history);
+function personalRecords(entriesSource=history) {
+  const records = recordsFor(entriesSource);
   const specs = [
     ["speed", "Fastest speed", v => measured(v, "speed")],
     ["slope", "Steepest pitch", v => Math.round(v) + "°"],
@@ -58,7 +58,7 @@ function personalRecords() {
   }).join("");
   return '<section class="surface personal-records"><h3>Personal Records</h3>' +
     (entries || '<p>Save a session to see your personal records.</p>') +
-    button("Badge collection","secondary history-link","runs","badges") + milestoneBadges(records, "Milestone badges") + '</section>';
+    (entriesSource===history?button("Badge collection","secondary history-link","runs","badges"):"") + milestoneBadges(records, "Milestone badges") + '</section>';
 }
 
 function milestoneBadges(records, heading) {
@@ -245,7 +245,7 @@ function extraAction(action, item, control) {
       const data = recapData();
       const featured = data.selected.reduce((best, session) => !best || session.ski > best.ski ? session : best, null);
       if (featured) shareSummary(null, { item: openSession(featured), stats: { ...data.totals, maxSpeed: data.peaks.maxSpeed },
-        title: recap.day == null ? "Season Recap" : "Ski Day Recap", date: recap.day == null ? recap.season : formatDate(recap.day) });
+        title: recap.holiday?"Holiday recap":recap.day == null ? "Season Recap" : "Ski Day Recap", date: recap.holiday?recap.holiday.name:recap.day == null ? recap.season : formatDate(recap.day) });
       break;
     }
     case "backup-export":
