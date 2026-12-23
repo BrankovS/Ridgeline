@@ -117,7 +117,8 @@ def osm_data(bounds, cache, source):
     west, south, east, north = bounds
     query = f"""[out:json][timeout:25][bbox:{south},{west},{north},{east}];
     (way["aerialway"~"chair_lift|drag_lift|t-bar|platter|gondola|cable_car|magic_carpet|mixed_lift|rope_tow"];
-     way["piste:type"~"downhill|nordic"];
+     way["piste:type"~"(^|;)(downhill|nordic|connection)(;|$)"];
+     relation["piste:type"="downhill"];relation["route"="piste"]["piste:type"!~"nordic|skitour|sled|hike"];
      way["highway"~"primary|secondary|tertiary|residential|unclassified|living_street"];
      way["natural"~"water|wood"];way["landuse"="forest"];way["waterway"~"stream|river"];
      node["natural"="peak"];node["place"~"village|hamlet|locality"];node["tourism"~"alpine_hut|hotel"];);
@@ -177,6 +178,59 @@ def ski_features(elements, locate, width, height):
     return kinds, labels
 
 
+def ski_network(elements, locate):
+    """Preserve mapped routes, including references recorded on OSM route relations."""
+    ways = {item["id"]: item for item in elements if item["type"] == "way"}
+    parents = {}
+    for relation in elements:
+        if relation["type"] != "relation":
+            continue
+        for member in relation.get("members", []):
+            if (member["type"] != "way" or not member.get("geometry")
+                    or member.get("role") in ("inner", "outer", "platform", "stop")):
+                continue
+            key = member["ref"]
+            parents.setdefault(key, []).append(relation["tags"])
+            ways.setdefault(key, {"geometry": member["geometry"], "tags": {"piste:type": "downhill"}})
+    tracks = []
+    for key, way in ways.items():
+        tags = way.get("tags", {})
+        types = tags.get("piste:type", "").split(";")
+        relations = parents.get(key, [])
+        if tags.get("area") == "yes":
+            continue
+        if "aerialway" in tags:
+            kind = "lift"
+            refs = [tags.get("aerialway:ref") or tags.get("ref", "")]
+            name = tags.get("name", "")
+        elif "connection" in types or "downhill" in types or (types == [""] and relations):
+            kind = "connection" if "connection" in types else "piste"
+            refs = [tags.get("piste:ref", "")]
+            refs += [relation.get("piste:ref") or relation.get("ref", "") for relation in relations]
+            if not any(refs) and "highway" not in tags:
+                refs.append(tags.get("ref", ""))
+            name = tags.get("piste:name", "")
+            if not name and len(relations) == 1:
+                name = relations[0].get("piste:name") or relations[0].get("name", "")
+            if not name and "highway" not in tags:
+                name = tags.get("name", "")
+        else:
+            continue
+        geometry = way.get("geometry", [])
+        if len(geometry) < 2 or not all(geometry):
+            continue
+        coords = [locate(point["lon"], point["lat"]) for point in geometry]
+        line = "M" + " ".join(f"{x:.2f},{y:.2f}" for x, y in coords)
+        if len(line) > 40000:
+            continue
+        difficulty = tags.get("piste:difficulty", "")
+        if not difficulty and len(relations) == 1:
+            difficulty = relations[0].get("piste:difficulty", "")
+        tracks.append({"kind": kind, "path": line, "ref": " / ".join(dict.fromkeys(filter(None, refs)))[:60],
+                       "name": name[:100], "difficulty": difficulty[:24]})
+    return tracks[:2200]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", required=True)
@@ -219,6 +273,7 @@ def main():
         "relief": relief(grid, extent, width, height, (south + north) / 2),
         "paths": {kind: "".join(values) for kind, values in all_paths.items()},
         "labels": labels,
+        "skiTracks": ski_network(elements, locate),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(pack, ensure_ascii=False, separators=(",", ":")) + "\n")

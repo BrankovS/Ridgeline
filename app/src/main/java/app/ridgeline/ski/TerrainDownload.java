@@ -96,19 +96,21 @@ final class TerrainDownload {
         progress.accept("Downloading pistes, lifts, and place names…");
         JSONObject paths = new JSONObject();
         JSONArray labels = new JSONArray();
+        JSONArray skiTracks = new JSONArray();
         boolean mappedFeatures = true;
         try {
-            features(area, paths, labels);
+            features(area, paths, labels, skiTracks);
         } catch (IOException | JSONException error) {
             android.util.Log.w("Ridgeline", "Ski features download unavailable", error);
             mappedFeatures = false;
             paths = new JSONObject();
             labels = new JSONArray();
+            skiTracks = new JSONArray();
         }
         return new JSONObject().put("format", "ridgeline-terrain-1").put("name", name)
             .put("bounds", new JSONArray().put(area.west).put(area.south).put(area.east).put(area.north))
             .put("width", GRID).put("height", GRID).put("relief", relief).put("paths", paths)
-            .put("labels", labels).put("mappedFeatures", mappedFeatures)
+            .put("labels", labels).put("skiTracks", skiTracks).put("mappedFeatures", mappedFeatures)
             .put("attribution", new JSONObject().put("map", "© OpenStreetMap contributors (ODbL)")
                 .put("mapSource", "https://www.openstreetmap.org/copyright").put("elevation", "Mapzen Terrain Tiles")
                 .put("elevationSource", "https://registry.opendata.aws/terrain-tiles/"));
@@ -161,16 +163,42 @@ final class TerrainDownload {
         return result;
     }
 
-    private static void features(Area area, JSONObject output, JSONArray labels) throws IOException, JSONException {
+    private static void features(Area area, JSONObject output, JSONArray labels, JSONArray skiTracks) throws IOException, JSONException {
         String query = String.format(Locale.ROOT, """
             [out:json][timeout:16][bbox:%.6f,%.6f,%.6f,%.6f];
             (way["aerialway"~"chair_lift|drag_lift|t-bar|platter|gondola|cable_car|magic_carpet|mixed_lift|rope_tow"];
-            way["piste:type"~"downhill|nordic"];way["highway"~"primary|secondary|tertiary"];way["natural"="water"];
+            way["piste:type"~"(^|;)(downhill|nordic|connection)(;|$)"];
+            relation["piste:type"="downhill"];relation["route"="piste"]["piste:type"!~"nordic|skitour|sled|hike"];way["highway"~"primary|secondary|tertiary"];way["natural"="water"];
             node["natural"="peak"];node["place"~"village|hamlet"];node["tourism"="alpine_hut"];);out geom;
             """, area.south, area.west, area.north, area.east);
-        JSONObject response = new JSONObject(text(OVERPASS + encode(query), 3_000_000));
+        JSONObject response = new JSONObject(text(OVERPASS + encode(query), 6_000_000));
         if (response.has("remark")) throw new IOException("Incomplete piste download");
         JSONArray elements = response.getJSONArray("elements");
+        java.util.Map<Long, ArrayList<JSONObject>> pisteRelations = new java.util.HashMap<>();
+        java.util.Map<Long, JSONObject> relationWays = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < elements.length(); i++) {
+            JSONObject relation = elements.getJSONObject(i);
+            JSONArray members = relation.optJSONArray("members");
+            JSONObject tags = relation.optJSONObject("tags");
+            if (members == null || tags == null) continue;
+            for (int j = 0; j < members.length(); j++) {
+                JSONObject member = members.getJSONObject(j);
+                if (!member.optString("type").equals("way") || member.optJSONArray("geometry") == null) continue;
+                if (member.optString("role").matches("outer|inner|platform|stop")) continue;
+                long id = member.getLong("ref");
+                pisteRelations.computeIfAbsent(id, ignored -> new ArrayList<>()).add(tags);
+                relationWays.putIfAbsent(id, member);
+            }
+        }
+        for (int i = 0; i < elements.length(); i++) {
+            JSONObject element = elements.getJSONObject(i);
+            if ("way".equals(element.optString("type"))) relationWays.remove(element.optLong("id"));
+        }
+        for (var entry : relationWays.entrySet()) {
+            elements.put(new JSONObject().put("type", "way").put("id", entry.getKey())
+                .put("geometry", entry.getValue().getJSONArray("geometry"))
+                .put("tags", new JSONObject().put("piste:type", "downhill")));
+        }
         ArrayList<String> styles = new ArrayList<>();
         ArrayList<StringBuilder> paths = new ArrayList<>();
         for (int i = 0; i < elements.length(); i++) {
@@ -184,6 +212,12 @@ final class TerrainDownload {
                 continue;
             }
             String style = lineStyle(tags);
+            String pisteType = tags.optString("piste:type");
+            boolean lift = "lift".equals(style);
+            boolean connection = java.util.Arrays.asList(pisteType.split(";")).contains("connection");
+            boolean downhill = java.util.Arrays.asList(pisteType.split(";")).contains("downhill");
+            var parents = pisteRelations.get(element.optLong("id"));
+            boolean ski = !("yes".equals(tags.optString("area"))) && (lift || connection || downhill || (parents != null && pisteType.isEmpty()));
             if (style == null || geometry.length() < 2) continue;
             int index = styles.indexOf(style);
             if (index < 0) {
@@ -195,9 +229,19 @@ final class TerrainDownload {
             if (path.length() > 380_000) continue;
             int priorX = Integer.MIN_VALUE, priorY = Integer.MIN_VALUE, count = 0;
             StringBuilder line = new StringBuilder();
+            StringBuilder precise = new StringBuilder();
             for (int j = 0; j < geometry.length(); j++) {
-                JSONObject point = geometry.getJSONObject(j);
-                int x = area.px(point.getDouble("lon")), y = area.py(point.getDouble("lat"));
+                JSONObject point = geometry.optJSONObject(j);
+                if (point == null) { count = 0; break; }
+                double lon = point.getDouble("lon"), lat = point.getDouble("lat");
+                int x = area.px(lon), y = area.py(lat);
+                if (ski) {
+                    double px = (x(lon) - area.left()) * GRID / (area.right() - area.left());
+                    double py = (y(lat) - area.top()) * GRID / (area.bottom() - area.top());
+                    precise.append(j == 0 ? 'M' : ' ')
+                        .append(Math.round(px * 100) / 100.0).append(',')
+                        .append(Math.round(py * 100) / 100.0);
+                }
                 if (x != priorX || y != priorY) {
                     line.append(count++ == 0 ? 'M' : ' ').append(x).append(',').append(y);
                     priorX = x;
@@ -208,8 +252,43 @@ final class TerrainDownload {
                 path.append(line);
                 if (style.equals("water")) path.append('Z');
             }
+            if (count > 0 && ski && skiTracks.length() < 2200 && precise.length() <= 40000) {
+                addSkiTrack(skiTracks, precise.toString(), tags, lift, connection, parents);
+            }
         }
         for (int i = 0; i < styles.size(); i++) output.put(styles.get(i), paths.get(i).toString());
+    }
+
+    private static void addSkiTrack(JSONArray tracks, String path, JSONObject tags, boolean lift,
+                                    boolean connection, ArrayList<JSONObject> parents) throws JSONException {
+        String kind = lift ? "lift" : connection ? "connection" : "piste";
+        // A shared way can carry several route references. Keep the explicit way reference first.
+        java.util.Set<String> refs = new java.util.LinkedHashSet<>();
+        if (lift) refs.add(firstTag(tags, "aerialway:ref", "ref"));
+        else {
+            String direct = tags.optString("piste:ref").trim();
+            if (!direct.isEmpty()) refs.add(direct);
+            if (parents != null) for (JSONObject relation : parents) {
+                String ref = firstTag(relation, "piste:ref", "ref");
+                if (!ref.isEmpty()) refs.add(ref);
+            }
+            if (refs.isEmpty() && !tags.has("highway")) refs.add(tags.optString("ref").trim());
+        }
+        String ref = String.join(" / ", refs);
+        String name = lift ? tags.optString("name").trim() : tags.optString("piste:name").trim();
+        if (name.isEmpty() && parents != null && parents.size() == 1) name = firstTag(parents.get(0), "piste:name", "name");
+        if (name.isEmpty() && !tags.has("highway")) name = tags.optString("name").trim();
+        String difficulty = tags.optString("piste:difficulty");
+        if (difficulty.isEmpty() && parents != null && parents.size() == 1) difficulty = parents.get(0).optString("piste:difficulty");
+        tracks.put(new JSONObject().put("kind", kind).put("path", path)
+            .put("ref", ref.substring(0, Math.min(60, ref.length())))
+            .put("name", name.substring(0, Math.min(100, name.length())))
+            .put("difficulty", difficulty.substring(0, Math.min(24, difficulty.length()))));
+    }
+
+    private static String firstTag(JSONObject tags, String preferred, String alternate) {
+        String value = tags.optString(preferred).trim();
+        return value.isEmpty() ? tags.optString(alternate).trim() : value;
     }
 
     private static String lineStyle(JSONObject tags) {

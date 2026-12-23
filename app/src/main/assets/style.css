@@ -478,3 +478,27 @@ body:not(.map-fullscreen) .comparison-stage .map-viewport { aspect-ratio: 350 / 
   .replay-actions button { padding-inline: 5px; }
   #tabs button { font-size: 9px; }
 }
+
+.piste-view .map-drawing image { opacity: .43; }
+.piste-view .map-viewport.is-terrain { background: #eaf0e8; }
+.ski-network-line, .ski-network-hit { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.ski-network-line { stroke-width: 3px; pointer-events: none; }
+.ski-network-line.selected { stroke-width: 5px; }
+.ski-network-line[data-ski-casing] { stroke: #f9fcf6; stroke-width: 5px; }
+.ski-network-line.selected[data-ski-casing] { stroke-width: 8px; }
+.ski-network-connection:not([data-ski-casing]) { stroke-dasharray: 4 4; }
+.ski-network-lift:not([data-ski-casing]) { stroke-dasharray: 9 4; }
+.ski-network-hit { stroke: transparent; stroke-width: 10px; cursor: pointer; }
+.ski-network-node { fill: #f9fcf6; stroke: #39545d; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ski-network-node.station { fill: #694675; stroke: white; }
+.ski-network-badge { cursor: pointer; }
+.ski-network-badge rect { stroke: white; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+.ski-network-badge text { fill: white; font-weight: 750; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.ski-map-info { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; margin-top: 7px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; }
+.ski-map-info strong, .ski-map-info small { display: block; }
+.ski-map-info small { color: var(--muted); margin-top: 3px; }
+.ski-directory { width: 100%; max-height: min(58vh, 500px); overflow: auto; display: grid; gap: 5px; }
+.ski-directory-entry { display: flex; justify-content: flex-start; text-align: left; }
+.ski-directory-entry i { min-width: 9px; height: 9px; border-radius: 50%; }
+.ski-directory-search { width: 100%; }
+.ski-directory-entry[hidden] { display: none; }

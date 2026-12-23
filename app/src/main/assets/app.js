@@ -53,6 +53,8 @@ const previewPacks = [];
 let mapCatalog;
 let mapArea = readLocal("ridgeline-map-area", "faschina");
 let mapLayer = "auto";
+let chosenSkiTrack = -1;
+const skiNetworks = new WeakMap();
 let mapFullscreen = false;
 let mapScrollY = 0;
 let mapJobsState = {};
@@ -240,7 +242,8 @@ function loadTerrain(id) {
 }
 function selectMap(id) {
   mapArea = id;
-  mapLayer = "terrain";
+  if (mapLayer !== "pistes") mapLayer = "terrain";
+  chosenSkiTrack = -1;
   try { localStorage.setItem("ridgeline-map-area", JSON.stringify(id)); } catch (_) {}
   if (tab === "map") render();
 }
@@ -377,6 +380,32 @@ function mapScene(item) {
   const key = (visiblePack ? mapArea : "track") + ":" + (item.id || "empty") + ":" + (replay.scope?.from ?? "all");
   return { points, covered, terrainLayer, visiblePack, key };
 }
+function skiMapNetwork(pack) {
+  if (!skiNetworks.has(pack)) skiNetworks.set(pack, SkiMaps.browse(pack));
+  return skiNetworks.get(pack);
+}
+function pickSkiTrack(index, focus = false) {
+  const pack = mapCache.get(mapArea);
+  const feature = pack && skiMapNetwork(pack).items[index];
+  if (!feature) return;
+  chosenSkiTrack = index;
+  render();
+  if (focus) viewport.focusSkiTrack(feature);
+}
+function openSkiDirectory() {
+  const pack = mapCache.get(mapArea);
+  if (!pack) return;
+  const items = skiMapNetwork(pack).items;
+  const entries = items.map((item, index) => {
+    const label = Terrain.escape(SkiMaps.describe(item));
+    return button('<i style="background:' + SkiMaps.color(item) + '"></i>' + label,
+      "secondary ski-directory-entry", "", "ski-find", 'data-id="' + index + '"');
+  }).join("");
+  modal("Pistes & lifts", Terrain.escape(pack.name),
+    '<input class="ski-directory-search" id="ski-directory-search" type="search" aria-label="Find a piste or lift" placeholder="Find a number or name">' +
+    '<div class="ski-directory">' + entries + '<p data-ski-no-results hidden>No matching pistes or lifts.</p></div>' +
+    button("Close", "secondary", "", "close"));
+}
 function mapPage() {
   const item = shownRoute();
   prepareReplay(item);
@@ -389,32 +418,44 @@ function mapPage() {
   }
   loadTerrain(mapArea);
   const { points, covered, terrainLayer, visiblePack, key } = mapScene(item);
-  const hasRoute = points.length > 1;
+  const browsing = mapLayer === "pistes";
+  const network = browsing && visiblePack ? skiMapNetwork(visiblePack) : null;
+  const chosen = network?.items[chosenSkiTrack];
+  const hasRoute = !browsing && points.length > 1;
+  const directory = network?.items.length
+    ? '<div class="ski-map-info"><div><strong>' + Terrain.escape(chosen ? SkiMaps.describe(chosen) : "Pistes & lifts") +
+      '</strong><small>' + (chosen ? 'OpenStreetMap' : 'Solid pistes · dashed connectors and lifts') + '</small></div>' +
+      button("Browse", "secondary", "", "ski-directory") + '</div>' : "";
+
   const area = catalog.find(entry => entry.id === mapArea);
   const options = catalog.map(entry => '<option value="' + Terrain.escape(entry.id) + '"' +
     (entry.id === mapArea ? ' selected' : '') + '>' + Terrain.escape(entry.name) + '</option>').join("");
   const loading = pendingMaps.has(mapArea);
-  const copy = visiblePack ? visiblePack.name + (item.sample ? " · sample route" : "") : loading ? "Loading offline terrain…" : covered || !points.length
+  const copy = visiblePack ? visiblePack.name + (item.sample && !browsing ? " · sample route" : "") : loading ? "Loading offline terrain…" : covered || !points.length
     ? "Offline GPS route · north up" : "GPS route · outside the installed terrain";
   const terrainPill = button("Terrain", "map-tab", "mountain", "map-terrain", 'aria-pressed="' + Boolean(terrainLayer && mapLayer !== "pistes") + '"');
-  const pistePill = button("Pistes", "map-tab", "ski", "map-pistes", 'aria-pressed="' + (mapLayer === "pistes") + '"');
-  const trackPill = button("Track", "map-tab", "map", "map-track", 'aria-pressed="' + !terrainLayer + '"');
-  return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (visiblePack ? "Terrain map" : "Route map") +
+  const pistePill = button("Tracks", "map-tab", "ski", "map-pistes", 'aria-pressed="' + (mapLayer === "pistes") + '"');
+  const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + !terrainLayer + '"');
+  return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
     button("Download map", "secondary map-import", "download", "map-download-open") + '</header>' +
     '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
     '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
     '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
-    viewport.create(visiblePack, points, key, settings.imperial, replayMarkers(item, reviewMapPoints(item)), mapSpeedColors, !videoSync) + '</div>' +
-    '<div class="map-bottom">' + routeReplayControls(item) +
+    viewport.create(visiblePack, browsing ? [] : points, browsing ? key + ":ski" : key, settings.imperial,
+      browsing ? [] : replayMarkers(item, points), mapSpeedColors, !videoSync, null,
+      network ? { network, chosen: chosenSkiTrack } : null) + '</div>' +
+    '<div class="map-bottom">' + (browsing ? directory : routeReplayControls(item)) +
     (hasRoute ? mapRouteLegend(visiblePack) : "") +
-    videoMapControls(item) +
+    (browsing ? "" : videoMapControls(item)) +
     (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
       '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
     '</div></div><div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
     '</select></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
+    (browsing && visiblePack && !network.items.length && visiblePack.mappedFeatures !== false
+      ? '<p class="map-job-status">No piste details in this pack. Download the area again for mapped numbers and connectors.</p>' : "") +
     '<div class="map-footer">' +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
@@ -473,7 +514,7 @@ function render() {
   viewport.detach();
   screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, compare: comparisonPage, stats: statsPage, settings: settingsPage }[tab]();
   if (tab === "map") {
-    viewport.bind(screen.querySelector(".map-viewport"), routeMapPick);
+    viewport.bind(screen.querySelector(".map-viewport"), mapLayer === "pistes" ? null : routeMapPick, pickSkiTrack);
     updateFullscreenButton();
     updateReplay();
     setPlaybackButton();
@@ -608,6 +649,16 @@ window.onRidgelineEvent = event => {
   else if (event === "exported") notify("GPX file saved.");
   refreshNative();
 };
+document.addEventListener("input", event => {
+  if (event.target.id !== "ski-directory-search") return;
+  const query = event.target.value.trim().toLocaleLowerCase();
+  let matches = 0;
+  for (const entry of dialog.querySelectorAll(".ski-directory-entry")) {
+    entry.hidden = !entry.textContent.toLocaleLowerCase().includes(query);
+    if (!entry.hidden) matches++;
+  }
+  dialog.querySelector("[data-ski-no-results]").hidden = matches > 0;
+});
 document.addEventListener("change", event => {
   if (event.target.id === "video-clip") {
     chosenClip = event.target.value;
@@ -669,8 +720,17 @@ document.addEventListener("click", event => {
     case "map-terrain":
     case "map-track":
     case "map-pistes":
+      chosenSkiTrack = -1;
       mapLayer = action.slice("map-".length);
       render();
+      break;
+    case "ski-directory":
+      openSkiDirectory();
+      break;
+    case "ski-find":
+      dialog.close();
+      pickSkiTrack(Number(control.dataset.id), true);
+      screen.querySelector('[data-action="ski-directory"]')?.focus({ preventScroll: true });
       break;
     case "map-import":
       importTerrain();

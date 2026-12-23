@@ -45,7 +45,7 @@ const Terrain = (() => {
     const labels = pack.labels.filter(label => label && ["place", "peak", "hut"].includes(label.kind)
       && Number.isFinite(label.x) && Number.isFinite(label.y) && label.x >= 0 && label.x <= pack.width
       && label.y >= 0 && label.y <= pack.height && typeof label.name === "string" && label.name.length <= 90);
-    return { ...pack, paths, labels };
+    return { ...pack, paths, labels, skiTracks: SkiMaps.validate(pack.skiTracks) };
   }
 
   function projection(pack, points) {
@@ -151,7 +151,8 @@ const Terrain = (() => {
 
     get dragging() { return this.pointers.size > 0; }
 
-    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null) {
+    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null, ski = null) {
+      this.ski = ski;
       const usable = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
       const projectionForMap = projection(pack, usable);
       const allPositions = usable.map(projectionForMap.locate);
@@ -181,10 +182,11 @@ const Terrain = (() => {
       const background = pack
         ? '<defs><clipPath id="ridgeline-map-edge"><rect width="' + pack.width + '" height="' + pack.height + '"/></clipPath></defs>' +
           '<g clip-path="url(#ridgeline-map-edge)"><image width="' + pack.width + '" height="' + pack.height + '" href="data:image/webp;base64,' + pack.relief + '"/>' +
-          layerOrder.map(kind => pack.paths[kind] ? '<path class="map-' + kind + '" d="' + pack.paths[kind] + '"/>' : "").join("") +
-          '</g><g data-map-labels></g>'
+          layerOrder.map(kind => (!ski?.network.items.length || !/^(?:piste|lift)/.test(kind)) && pack.paths[kind] ? '<path class="map-' + kind + '" d="' + pack.paths[kind] + '"/>' : "").join("") +
+          (ski?.network.items.length ? SkiMaps.drawing(ski.network, ski.chosen) : "") +
+          '</g><g data-map-labels></g>' 
         : '<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" vector-effect="non-scaling-stroke" fill="none" stroke="#33416b" stroke-width=".7"/></pattern></defs><rect x="-5000000" y="-5000000" width="10000000" height="10000000" fill="url(#grid)"/>';
-      const label = comparison ? "Two GPS routes on the same map" : usable.length && (!pack || within.length)
+      const label = ski ? "Ski tracks and lift network" : comparison ? "Two GPS routes on the same map" : usable.length && (!pack || within.length)
         ? "North-up GPS route with marked start and end" : pack ? "North-up ski terrain map" : "Empty route map";
       const shape = comparison
         ? comparisonCourse(usable, this.project.locate, "own") + comparisonCourse(comparison, this.project.locate, "guest")
@@ -207,7 +209,7 @@ const Terrain = (() => {
         note + '</section>';
     }
 
-    bind(element, onPick) {
+    bind(element, onPick, onSkiPick) {
       this.drawing = element.querySelector(".map-drawing");
       this.scale = element.querySelector(".map-scale");
       this.labelView = null;
@@ -219,7 +221,7 @@ const Terrain = (() => {
         if (event.button !== 0) return;
         svg.setPointerCapture(event.pointerId);
         tap = this.pointers.size ? null : {
-          id: event.pointerId, x: event.clientX, y: event.clientY, marker: event.target.closest("[data-map-trip]")
+          id: event.pointerId, x: event.clientX, y: event.clientY, marker: event.target.closest("[data-map-trip]"), feature: event.target.closest("[data-ski-feature]")
         };
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
       });
@@ -254,7 +256,8 @@ const Terrain = (() => {
           const picked = tap;
           tap = null;
           if (type === "pointerup" && Math.hypot(event.clientX - picked.x, event.clientY - picked.y) <= 6) {
-            onPick?.(event.clientX, event.clientY, picked.marker ? Number(picked.marker.dataset.mapTrip) : undefined);
+            if (picked.feature) onSkiPick?.(Number(picked.feature.dataset.skiFeature));
+            else onPick?.(event.clientX, event.clientY, picked.marker ? Number(picked.marker.dataset.mapTrip) : undefined);
           }
         });
       }
@@ -338,6 +341,14 @@ const Terrain = (() => {
       this.update();
     }
 
+    focusSkiTrack(track) {
+      const points = track.segments.flatMap(segment => segment.coordinates)
+        .filter(([x, y]) => x >= 0 && y >= 0 && x <= this.pack.width && y <= this.pack.height);
+      if (!points.length) return;
+      this.camera = frameFor(points, this.pack, this.ratio);
+      this.update();
+    }
+
     reset() {
       this.camera = { ...this.fit };
       this.update();
@@ -354,7 +365,9 @@ const Terrain = (() => {
       this.scale.style.width = (scale.width * 23.5) + "%";
       const labels = this.drawing.querySelector("[data-map-labels]");
       if (labels && this.labelView !== viewBox) {
-        labels.innerHTML = this.labels(width, height);
+        labels.innerHTML = this.ski?.network.items.length ? "" : this.labels(width, height);
+        const symbols = this.drawing.querySelector("[data-ski-decorations]");
+        if (symbols) symbols.innerHTML = SkiMaps.decorations(this.ski.network, x, y, width, height, this.ski.chosen);
         this.labelView = viewBox;
       }
       const marks = this.drawing.querySelector("[data-route-marks]");
