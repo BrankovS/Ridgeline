@@ -206,7 +206,7 @@ function dashboard(item, review = false) {
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
   const tools = review
     ? '<div class="tool-list">' + button("Piste difficulty", "secondary", "slope", "difficulty-day") + button("Export GPX", "secondary", "share", "export") +
-      (!item.sample ? button("Personal bests","secondary","timer","repeat-runs") +
+      (!item.sample ? button("Day timeline","secondary","timer","day-timeline") + button("Personal bests","secondary","timer","repeat-runs") +
         (android?.correctSection ? button("Session editor","secondary","settings","edit-section") : "") +
         (android?.mountainWeather ? button("Mountain weather","secondary","mountain","day-weather") : "") : "") +
       button("Technique", "secondary", "slope", "technique") +
@@ -818,6 +818,7 @@ document.addEventListener("click", event => {
   const action = control.dataset.action;
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if(action==="day-timeline") return dayTimeline(current);
   if(action==="repeat-runs") return repeatedRuns(current);
   if(action==="edit-section") return editSection(current);
   if(action==="day-weather") return showWeather(current);

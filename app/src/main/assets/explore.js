@@ -158,56 +158,79 @@ async function heatmap() {
     if (!panel.isConnected || !dialog.open) return;
     const {points}=RouteReview.route(openSession(entry));
     const edges=[];
+    let lap=0;
     for(let i=1;i<points.length;i++) {
       const a=points[i-1],b=points[i];
-      if (!b.split && b.mode==="ski" && b.d>a.d && validFix(a) && validFix(b)) edges.push([a,b]);
+      if(b.split||b.mode==="lift") lap++;
+      if (!b.split && b.mode==="ski" && b.d>a.d && validFix(a) && validFix(b)) edges.push([a,b,lap]);
     }
-    if(edges.length) tracks.push(edges);
+    if(edges.length) tracks.push({edges,day:new Date(entry.start).toDateString(),winter:season(entry.start)});
     await waitFrame();
   }
   if(!tracks.length) {panel.innerHTML="<p>Save a session with downhill GPS points to build your heatmap.</p>";return;}
   const packs=(await installedPacks()).filter(Boolean);
   if (!panel.isConnected || !dialog.open) return;
-  panel.innerHTML='<select aria-label="Heatmap area"><option value="-1">All areas</option>'+
-    packs.map((p,i)=>'<option value="'+i+'">'+toolText(p.name)+'</option>').join("")+'</select><div class="tool-geo"></div><p class="heat-info"></p><div class="heat-scale"></div><p>Cooler lines show fewer passes. Warmer lines show repeated descents within roughly 25 m. Lifts and recording gaps are excluded.</p>';
-  const select=panel.querySelector("select");
+  const winters=[...new Set(tracks.map(t=>t.winter))].sort().reverse();
+  panel.innerHTML='<div class="heat-controls"><select aria-label="Heatmap area"><option value="-1">All areas</option>'+
+    packs.map((p,i)=>'<option value="'+i+'">'+toolText(p.name)+'</option>').join("")+'</select>'+
+    '<select aria-label="Season"><option value="">All seasons</option>'+winters.map(w=>'<option>'+w+'</option>').join("")+'</select>'+
+    '<select aria-label="Count by"><option value="passes">Passes</option><option value="days">Ski days</option></select></div>'+
+    '<div class="tool-geo"></div><p class="heat-info"></p><div class="heat-scale"></div><div class="heat-pistes"></div>'+
+    '<p>Blue to red shows repeats in 25 m cells. Lifts and gaps are excluded. Pick a downloaded area for favourite pistes and grey lines where there’s no confident match.</p>';
+  const [select,winter,countBy]=panel.querySelectorAll("select");
   function paint() {
-    const pack=packs[+select.value];
-    const visible=tracks.map(edges=>pack?edges.filter(([a,b])=>insidePack(pack,a)&&insidePack(pack,b)):edges).filter(e=>e.length);
-    const fit=[];
-    for(const edges of visible) for(const [a,b] of edges) fit.push(a,b);
-    const layer=mountToolMap(panel.querySelector(".tool-geo"),pack,fit.length?[fit[0]]:[],"heat"+select.value);
+    const pack=packs[+select.value], days=countBy.value==="days";
+    const visible=tracks.filter(t=>!winter.value||winter.value===t.winter).map(({edges,day})=>({
+      day,edges:pack?edges.filter(([a,b])=>insidePack(pack,a)&&insidePack(pack,b)):edges
+    })).filter(t=>t.edges.length);
+    const origin=visible[0]?.edges[0][0];
+    const layer=mountToolMap(panel.querySelector(".tool-geo"),pack,origin?[origin]:[],"heat"+select.value+winter.value);
     const proj=toolMap.project;
-    const bins=new Map(), lines=[];
-    for(const edges of visible) {
-      let last,prior;
-      for(const [a,b] of edges) {
-        if(prior!==a) last=null;
+    const bins=new Map(), rank=new Map(),fit=[];
+    const matcher=pack?.skiTracks?.length?pisteMatcher(pack,true):null;
+    const seenDays=new Map();
+    for(const {edges,day} of visible) {
+      if(!seenDays.has(day)) seenDays.set(day,new Set());
+      const visited=seenDays.get(day);
+      let prior,pass=new Set();
+      for(const [a,b,lap] of edges) {
+        if(prior!==lap) pass=new Set();
         const [x,y]=proj.locate(a),[u,v]=proj.locate(b);
+        fit.push([x,y],[u,v]);
+        const d=b.d-a.d;
+        const track=d<=100&&matcher?.match(a,b).track;
+        if(track) {
+          const result=rank.get(track)||{meters:0,fixes:0};
+          result.meters+=d;result.fixes++;rank.set(track,result);
+        }
         const n=Math.min(100,Math.max(1,Math.ceil(Math.hypot(u-x,v-y)*proj.meters/12)));
         for(let i=0;i<n;i++) {
           const X=x+(u-x)*i/n,Y=y+(v-y)*i/n;
           const key=Math.floor(X*proj.meters/25)+","+Math.floor(Y*proj.meters/25);
-          if(last!==key) bins.set(key,(bins.get(key)||0)+1);
-          lines.push([key,'M'+X.toFixed(2)+','+Y.toFixed(2)+'l'+((u-x)/n).toFixed(2)+','+((v-y)/n).toFixed(2)]);
-          last=key;
+          const bin=bins.get(key)||{count:0,path:""};
+          const seen=days?visited:pass;
+          if(!seen.has(key)) {bin.count++;seen.add(key);}
+          bin.path+='M'+X.toFixed(2)+','+Y.toFixed(2)+'l'+((u-x)/n).toFixed(2)+','+((v-y)/n).toFixed(2);
+          bins.set(key,bin);
         }
-        prior=b;
+        prior=lap;
       }
     }
-    if(fit.length) {
-      toolMap.framePoints=fit.map(proj.locate);
-      toolMap.needsFit=true; toolMap.resize();
-    }
     const paths=["","","",""];
-    for(const [key,d] of lines) {
-      const count=bins.get(key);
-      paths[count>=5?3:count>=3?2:count>=2?1:0]+=d;
-    }
-    layer.innerHTML=paths.map((d,i)=>'<path d="'+d+'" stroke="'+["#478fff","#00d8ba","#ffb433","#ff394f"][i]+'" stroke-width="'+(3+i)+'" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>').join("");
-    panel.querySelector(".heat-info").textContent=visible.length+" sessions · 1 / 2 / 3–4 / 5+ passes"+(pack?" · © OpenStreetMap contributors · Mapzen":"");
+    for(const {count,path} of bins.values()) paths[count>=5?3:count>=3?2:count>=2?1:0]+=path;
+    const ranked=[...rank].filter(([,r])=>r.meters>=60&&r.fixes>=3).sort((a,b)=>b[1].meters-a[1].meters);
+    const skied=new Set(ranked.map(([t])=>t));
+    const remaining=matcher?skiMapNetwork(pack).items.filter(t=>t.kind==="piste"&&!skied.has(t)):[];
+    const grey=remaining.flatMap(t=>t.segments.map(s=>s.path)).join(" ");
+    layer.innerHTML=(grey?'<path d="'+grey+'" stroke="#657384" opacity=".65" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>':"")+
+      paths.map((d,i)=>d?'<path d="'+d+'" stroke="'+["#478fff","#00d8ba","#ffb433","#ff394f"][i]+'" stroke-width="'+(3+i)+'" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>':"").join("");
+    if(fit.length) {toolMap.framePoints=fit;toolMap.needsFit=true;toolMap.resize();}
+    panel.querySelector(".heat-info").textContent=visible.length+" sessions · "+seenDays.size+" days · 1 / 2 / 3–4 / 5+ "+countBy.value+(pack?" · © OpenStreetMap contributors · Mapzen":"");
+    panel.querySelector(".heat-pistes").innerHTML=matcher?'<details class="journal"><summary>Favourite pistes · '+skied.size+' matched</summary>'+
+      ranked.slice(0,5).map(([track,r])=>'<div class="lift-row"><span>'+toolText(SkiMaps.describe(track))+'</span><b>'+measured(r.meters,"distance")+'</b></div>').join("")+
+      '<p>Ranked by estimated distance. '+remaining.length+' mapped pistes without a match of at least 60 m and three fixes in this selection.</p></details>':"";
   }
-  select.onchange=paint;
+  select.onchange=winter.onchange=countBy.onchange=paint;
   paint();
 }
 

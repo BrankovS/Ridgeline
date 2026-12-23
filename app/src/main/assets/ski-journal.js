@@ -115,6 +115,7 @@ async function showPassport() {
   const status=dialog.querySelector("#passport-load");
   if (!entries.length) {status.textContent="Save a ski day to start collecting stamps.";return;}
   const world=await passportCountries();
+  const dna=new SkiProfile();
   const countries=new Map(),resorts=new Map(),pistes=new Map(),peaks=new Map(),visits=[];
   const stamp=(group,name,item)=>{if (!group.has(name)) group.set(name,{id:item.id,start:item.start});};
   for (const entry of entries.slice().sort((a,b)=>a.start-b.start)) {
@@ -136,6 +137,7 @@ async function showPassport() {
     for (const trip of parts) {
       if (trip.kind!=="ski") continue;
       const match=matches.get(trip);
+      dna.add(points,trip,match);
       if (!match?.pistes.length) continue;
       const area=match.map.pack.name;
       stamp(resorts,area,item);
@@ -168,7 +170,122 @@ async function showPassport() {
     [peaks.size,"Peak spotter"],[pistes.size>=10,"Ten pistes"]].filter(([earned])=>earned);
   reviewDialog("Ski passport",'<div class="passport"><canvas width="1080" height="540" aria-label="World map of recorded ski days"></canvas>'+
     '<div class="stamps">'+badges.map(([,text])=>'<span>'+icon("mountain")+text+'</span>').join("")+'</div></div>'+
-    group("Countries",countries)+group("Resorts",resorts)+group("Pistes",pistes)+group("Near peaks",peaks)+
+    dna.card()+group("Countries",countries)+group("Resorts",resorts)+group("Pistes",pistes)+group("Near peaks",peaks)+
     '<p class="page-copy">Tap a stamp for its first session. Download resort maps for piste matches and peaks within 100 m. Border estimates use Natural Earth data. Overlapping map areas can have different names.</p>');
   passportGlobe(dialog.querySelector("canvas"),world,countries,visits);
+}
+
+// Aggregate runs while the passport already has each full recording in memory.
+class SkiProfile {
+  speeds=[];
+  grades=new Map();
+  turns=0;
+  turnMeters=0;
+  slopeSum=0;
+  slopeMeters=0;
+  add(points,run,match) {
+    let length=0,time=0;
+    for(let i=run.from+1;i<=run.to;i++){
+      const a=points[i-1],b=points[i],d=b.d-a.d,dt=(b.t-a.t)/1000;
+      if(b.split||b.mode!=="ski"||d<=0||d>100||dt<=0||d/dt<1||d/dt>58) continue;
+      length+=d;time+=dt;
+      if(Number.isFinite(b.slope)){this.slopeSum+=d*b.slope;this.slopeMeters+=d;}
+      if(b.speed>=2.5&&dt<=5&&validFix(a)&&validFix(b)) this.turnMeters+=d;
+    }
+    if(time>=7) this.speeds.push(length/time);
+    this.turns+=turnsForRun(points,run).length;
+    for(const [track,evidence] of match?.pistes||[]){
+      const grade=gradeRank.get(track.difficulty);
+      if(grade!=null) this.grades.set(grade,(this.grades.get(grade)||0)+evidence.distance);
+    }
+  }
+  card(){
+    const speeds=this.speeds.sort((a,b)=>a-b),n=speeds.length;
+    const median=n?(speeds[Math.floor(n/2)]+speeds[Math.floor((n-1)/2)])/2:null;
+    const steady=n>=3?speeds.filter(v=>Math.abs(v-median)<=median*.2).length/n:null;
+    const pitch=this.slopeMeters?this.slopeSum/this.slopeMeters:null;
+    const density=this.turnMeters>=200?1000*this.turns/this.turnMeters:null;
+    const [grade]=[...this.grades].sort((a,b)=>b[1]-a[1])[0]||[];
+    const style=n<3?"Finding your rhythm":density>=18?"Turn seeker":pitch>=19||grade===3?"Steep terrain fan":
+      median>=9?"Speedster":steady>=.8?"Steady cruiser":"Explorer";
+    return '<details class="journal dna"><summary>Skiing DNA · '+style+'</summary>'+
+      '<dl class="trip-details">'+tripField("Typical speed",measured(median,"speed"))+
+      tripField(settings.imperial?"Turns / mi":"Turns / km",density==null?"—":(density*(settings.imperial?1.609344:1)).toFixed(1))+
+      tripField("Mean pitch",pitch==null?"—":pitch.toFixed(1)+"°")+
+      tripField("Consistency",steady==null?"—":Math.round(steady*100)+"%")+
+      tripField("Most skied",["Green","Blue","Red","Black"][grade]||"Unrated")+
+      tripField("Runs sampled",n)+'</dl><p>'+ (n<3?"Record three qualifying runs for a style. ":"")+
+      'Consistency counts runs within 20% of your median moving speed. Pitch and turns are GPS estimates. Difficulty uses matched distance on downloaded maps. This is a playful profile, not a skill rating.</p></details>';
+  }
+}
+
+function timelineRows(points,parts,matches) {
+  const legs=points.map((p,i)=>({kind:p.split?"Gap":p.mode==="ski"?"Skiing":p.mode==="lift"?"Uphill":"Other movement"}));
+  for(const trip of parts){
+    const info=matches.get(trip);
+    const name=trip.kind==="ski"?info?.pistes?.[0]?.[0]:info?.track;
+    const row={kind:tripName(trip),trip,place:name?SkiMaps.describe(name):""};
+    for(let i=trip.from+1;i<=trip.to;i++) if(!points[i].split &&
+        (trip.kind==="lift"?points[i].mode!=="ski":points[i].mode!=="lift")) legs[i]=row;
+    if(info?.wait){
+      const queue={kind:"Estimated queue",place:row.place};
+      for(let i=trip.from;i>0&&points[i].t>points[trip.from].t-info.wait*1000&&!points[i].split;i--) legs[i]=queue;
+    }
+  }
+  // Only infer a stop from continuous, slow fixes. Never infer lunch from a gap.
+  const slow=i=>{
+    const a=points[i-1],b=points[i];
+    return !b.split&&legs[i].kind!=="Estimated queue"&&b.mode!=="lift"&&
+      (b.speed??0)<1.1&&b.d-a.d<1.1*(b.t-a.t)/1000;
+  };
+  for(let i=1;i<points.length;){
+    if(!slow(i)){i++;continue;}
+    const start=i-1;
+    while(i<points.length&&slow(i)) i++;
+    const duration=points[i-1].t-points[start].t;
+    if(duration<60000) continue;
+    const hour=new Date(points[start].t).getHours();
+    const stop={kind:duration>=900000&&hour>=11&&hour<15?"Possible lunch stop":"Break"};
+    for(let j=start+1;j<i;j++) legs[j]=stop;
+  }
+  const rows=[];
+  for(let i=1;i<points.length;i++){
+    const prev=rows.at(-1),leg=legs[i];
+    if(prev&&prev.kind===leg.kind&&prev.place===leg.place) prev.end=points[i];
+    else rows.push({...leg,start:points[i-1],end:points[i]});
+  }
+  return rows;
+}
+
+async function dayTimeline(item){
+  reviewDialog("Day timeline",'<div id="day-rows">Reading recordings…</div>');
+  const host=dialog.querySelector("#day-rows");
+  const day=t=>new Date(t).toDateString();
+  const entries=history.filter(e=>!e.sample&&day(e.start)===day(item.start)).sort((a,b)=>a.start-b.start);
+  const events=[];
+  let last;
+  for(const entry of entries){
+    const session=entry.id===item.id?item:openSession(entry);
+    const {points,parts}=RouteReview.route(session);
+    if(points.length<2) continue;
+    const packs=await installedPacks(points);
+    if(!host.isConnected||!dialog.open) return;
+    if(last&&points[0].t>last.t) events.push({start:last,end:points[0],kind:"Between recordings"});
+    for(const row of timelineRows(points,parts,matchTrips(session,packs))) events.push({...row,id:entry.id});
+    if(!last||last.t<points.at(-1).t) last=points.at(-1);
+    await waitFrame();
+  }
+  const clock=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  host.innerHTML='<p>'+formatDate(item.start)+' · '+entries.length+(entries.length===1?" session":" sessions")+"</p>"+
+    (events.sort((a,b)=>a.start.t-b.start.t).map(row=>{
+      const {kind,start,end,trip,id}=row;
+      const gap=kind==="Gap"||kind==="Between recordings";
+      const place=row.place||(!gap&&validFix(start)?start.lat.toFixed(4)+", "+start.lon.toFixed(4):"");
+      const content='<span>'+clock.format(start.t)+' – '+clock.format(end.t)+'</span><b>'+kind+'</b>'+
+        '<small>'+timeLabel((end.t-start.t)/1000)+(!gap&&end.d>start.d?" · "+measured(end.d-start.d,"distance"):"")+'</small>'+
+        (place?'<small>'+Terrain.escape(place)+'</small>':"");
+      return trip?.kind==="ski"?button(content,"day-event","","record-open",'data-id="'+Terrain.escape(id)+'" data-run="'+trip.number+'"'):
+        '<div class="day-event">'+content+'</div>';
+    }).join("")||'<p>No timed route available.</p>')+
+    '<p class="page-copy">Tap a run for details. Breaks require a minute of slow movement. Lunch and mapped lift queues are estimates. Gaps have no continuous GPS coverage.</p>';
 }

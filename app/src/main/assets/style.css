@@ -824,3 +824,10 @@ dialog:has(.explore-body) .review-heading h2 { margin:0; font-size:min(6vw,calc(
 
 .edit-steps {display:flex;gap:.5rem;margin:-.7rem 0 1rem}
 .edit-steps button {min-height:36px;padding:.3rem .85rem}
+
+.day-event {display:grid;gap:4px;width:100%;text-align:left;color:var(--text);padding:10px 14px;background:var(--panel-raised);border:0;border-left:3px solid var(--muted);border-radius:0 12px 12px 0;margin:7px 0;font:inherit;overflow-wrap:anywhere}
+button.day-event {border-color:var(--ice)}
+button.day-event b {color:var(--ice)}
+.day-event span,.day-event small {color:var(--muted);font-size:calc(12px * var(--scale));font-variant-numeric:tabular-nums}
+.heat-controls {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.heat-controls select {flex:1 1 8rem;min-width:0;max-width:100%}

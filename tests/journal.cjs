@@ -26,3 +26,22 @@ for(const sign of [-1,1]){
  assert.ok(Math.abs(turns[0].radius-50)<2);assert.equal(turns[0].g,1.2);
 }
 console.log("Passed downhill links, stops, gaps, climbs, country lookup and known 50 m turns");
+
+const {timelineRows,SkiProfile}=vm.runInNewContext(scripts[2]+";({timelineRows,SkiProfile})",{
+  validFix:()=>true,tripName:t=>t.kind,gradeRank:new Map([["easy",1]]),
+  settings:{imperial:false},measured:String,tripField:(k,v)=>k+" "+v
+});
+const noon=new Date(2026,11,22,12).getTime();
+const stops=Array.from({length:92},(_,i)=>({t:noon+i*10000,d:0,speed:0,mode:"flat"}));
+assert.equal(timelineRows(stops,[],new Map())[0].kind,"Possible lunch stop");
+stops[35].split=true;
+assert.deepEqual(Array.from(timelineRows(stops,[],new Map()),r=>r.kind),["Break","Gap","Break"]);
+const lift={kind:"lift",from:5,to:8};
+const queue=timelineRows(stops.slice(0,9).map((p,i)=>i>5?{...p,mode:"lift"}:p),[lift],new Map([[lift,{wait:30}]]));
+assert.equal(queue[1].kind,"Estimated queue");
+assert.equal(queue[1].end.t-queue[1].start.t,30000);
+const profile=new SkiProfile();
+for(let i=0;i<3;i++) profile.add(route,{from:0,to:9},{pistes:[[{difficulty:"easy"},{distance:75}]]});
+assert.match(profile.card(),/Consistency 100%/);
+assert.match(profile.card(),/Most skied Blue/);
+console.log("Timeline and DNA passed");
