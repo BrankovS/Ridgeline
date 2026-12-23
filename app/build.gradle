@@ -11,8 +11,8 @@ android {
         applicationId 'app.ridgeline.ski'
         minSdk 26
         targetSdk 35
-        versionCode 16
-        versionName "1.15"
+        versionCode 17
+        versionName "1.16"
     }
 
     compileOptions {
@@ -36,4 +36,5 @@ android {
 
 dependencies {
     implementation 'androidx.media3:media3-transformer:1.6.1'
+    implementation 'androidx.core:core:1.8.0'
 }

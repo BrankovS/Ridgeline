@@ -96,7 +96,10 @@ function updateReplay() {
       }
     }
     const label = dialog.querySelector("[data-chart-readout]");
-    if (label) label.textContent = RouteReview.clock(replay.time) + " · " + measured(point.alt, "height") + " · " + measured(point.speed, "speed");
+    if (label) label.textContent = timeLabel((replay.time - start.t) / 1000) + " · " + (point.gap ? "No recorded point" :
+      [measured(point.alt, "height"), measured(point.speed, "speed"), measured(point.slope, "slope"), measured(point.g, "g")].join(" · "));
+    const scrub = dialog.querySelector("#chart-position");
+    if (scrub && start) scrub.value = replay.time - start.t;
   }
 }
 
@@ -297,13 +300,17 @@ function showCharts(item, trip = null) {
   const all = replay.route.points;
   if (trip && (replay.time < all[trip.from].t || replay.time > all[trip.to].t)) replay.time = all[trip.from].t;
   const points = trip ? all.slice(trip.from, trip.to + 1) : all;
-  reviewDialog("Altitude & speed", '<div class="review-chart-meta"><span>' + (trip ? tripName(trip) + " · " : "") + formatDate(item.start) +
-    '</span><output data-chart-readout></output></div>' + RouteReview.chart(points, "alt", "t", true) +
-    RouteReview.chart(points, "speed", "t", true) + '<div class="review-links">' +
+  reviewDialog("Session charts", '<div class="review-chart-meta"><span>' + (trip ? tripName(trip) + " · " : "") + formatDate(item.start) +
+    '</span><output data-chart-readout></output></div>' +
+    '<label class="replay-scrub"><span class="sr-only">Chart position</span><input id="chart-position" type="range" min="0" max="' +
+    Math.max(0, (points.at(-1)?.t ?? 0) - (points[0]?.t ?? 0)) + '"></label>' + RouteReview.chart(points, "alt", "t", true) +
+    RouteReview.chart(points, "speed", "t", true) +
+    RouteReview.chart(points, "slope", "t", true) + RouteReview.chart(points, "g", "t", true) +
+    '<p>G-force is measured by the phone, including gravity. Older recordings may have no accelerometer data.</p><div class="review-links">' +
     (trip ? button("All trips", "secondary", "back", "review-trips-back") : "") +
     button("Replay on map", "primary", "play", "review-trip-map") + '</div>');
   for (const graph of dialog.querySelectorAll("[data-review-chart]")) {
-    graph.addEventListener("click", event => {
+    const pick = event => {
       const matrix = graph.getScreenCTM();
       if (!matrix) return;
       const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
@@ -312,12 +319,24 @@ function showCharts(item, trip = null) {
         replay.time = first.t + Math.max(0, Math.min(1, (local.x - 39) / 295)) * (last.t - first.t);
         updateReplay();
       }
+    };
+    graph.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      graph.setPointerCapture(event.pointerId);
+      pick(event);
+    });
+    graph.addEventListener("pointermove", event => {
+      if (graph.hasPointerCapture(event.pointerId)) pick(event);
     });
   }
+  dialog.querySelector("#chart-position").oninput = event => {
+    if (points.length) replay.time = points[0].t + event.target.valueAsNumber;
+    updateReplay();
+  };
   updateReplay();
 }
 
-function openRoute(item, trip = null) {
+function openRoute(item, trip = null, time = null) {
   if (!item) return;
   if (tab !== "map") routeReturn = { tab, selected };
   dialog.close();
@@ -329,7 +348,7 @@ function openRoute(item, trip = null) {
   mapSource = item.path.length && (trip || item !== active) ? item : null;
   prepareReplay(item);
   replay.scope = trip;
-  replay.time = replayBounds()[0]?.t;
+  replay.time = time ?? replayBounds()[0]?.t;
   render();
   screen.scrollTo(0, 0);
 }
@@ -342,7 +361,7 @@ function reviewAction(action, item, control) {
     case "review-trip": showTrip(Number(control.dataset.trip)); break;
     case "review-charts": showCharts(item, tab === "map" ? replay.scope : null); break;
     case "review-trip-charts": showCharts(reviewItem, reviewTrip); break;
-    case "review-trip-map": openRoute(reviewItem, reviewTrip); break;
+    case "review-trip-map": openRoute(reviewItem, reviewTrip, dialog.querySelector("#chart-position") ? replay.time : null); break;
     case "replay-toggle": togglePlayback(); break;
     case "replay-full": openRoute(item); break;
     case "route-back": {

@@ -38,7 +38,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 @UnstableApi
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
     private static final int LOCATION = 11;
     private static final int NOTIFICATIONS = 12;
     private static final int EXPORT = 13;
@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_VIDEO = 15;
     private static final int SAVE_HUD_VIDEO = 16;
     private static final int IMPORT_COMPARISON = 17;
+    private static final int EXPORT_BACKUP = 18;
+    private static final int IMPORT_BACKUP = 19;
     private static final String DASHBOARD = "file:///android_asset/index.html";
     private static final MapJobs MAP_JOBS = new MapJobs();
     private static final VideoExports VIDEO_EXPORTS = new VideoExports();
@@ -92,7 +94,10 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, new IntentFilter(TrackingService.EVENT), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(receiver, new IntentFilter(TrackingService.EVENT));
         showDashboard();
+        if (state == null && startFromWidget()) root.post(this::startRecording);
     }
+
+    protected boolean startFromWidget() { return false; }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
@@ -289,6 +294,30 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode == EXPORT_BACKUP || requestCode == IMPORT_BACKUP) {
+            if (resultCode != RESULT_OK || result == null || result.getData() == null) return;
+            Uri uri = result.getData();
+            new Thread(() -> {
+                String outcome;
+                try {
+                    if (requestCode == IMPORT_BACKUP) {
+                        int[] counts = SkiBackup.importFrom(this, uri, sessions);
+                        if (!TrackingService.activeId.isEmpty()) startService(new Intent(this, TrackingService.class).setAction("auto"));
+                        SkiWidgets.refresh(this, true);
+                        outcome = "backup-imported:" + counts[0] + ":" + counts[1];
+                    } else {
+                        SkiBackup.exportTo(this, uri, sessions);
+                        outcome = "backup-exported";
+                    }
+                } catch (IOException | JSONException | RuntimeException error) {
+                    android.util.Log.w("Ridgeline", "Backup operation failed", error);
+                    outcome = requestCode == IMPORT_BACKUP ? "backup-import-error" : "backup-export-error";
+                }
+                String message = outcome;
+                runOnUiThread(() -> sendToPage(message));
+            }, "Ridgeline backup").start();
+            return;
+        }
         if (requestCode == IMPORT_COMPARISON) {
             if (resultCode == RESULT_OK && result != null && result.getData() != null) readComparison(result.getData());
             return;
@@ -366,6 +395,77 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public boolean openStats() { return getIntent().getBooleanExtra("showStats", false); }
+
+        @JavascriptInterface public boolean deleteSession(String id) {
+            if (!sessions.delete(id)) return false;
+            try {
+                var clips = videos.list(id);
+                for (int i = clips.length() - 1; i >= 0; i--) {
+                    videos.remove(id, clips.getJSONObject(i).getString("id"));
+                }
+            } catch (IOException | JSONException error) {
+                android.util.Log.w("Ridgeline", "Could not unlink deleted session videos", error);
+            }
+            SkiWidgets.refresh(MainActivity.this, true);
+            return true;
+        }
+
+        @JavascriptInterface public boolean deleteMap(String id) { return offlineMaps.delete(id); }
+
+        @JavascriptInterface public String backupSettings() {
+            try {
+                var store = getSharedPreferences(TrackingService.PREFS, MODE_PRIVATE);
+                return store.contains("displaySettings") ? SkiBackup.settings(MainActivity.this).toString() : "{}";
+            }
+            catch (JSONException error) { return "{}"; }
+        }
+
+        @JavascriptInterface public void syncDisplaySettings(String payload) {
+            try {
+                SkiBackup.saveSettings(MainActivity.this, new JSONObject(payload));
+                SkiWidgets.refresh(MainActivity.this, true);
+            } catch (JSONException error) {
+                android.util.Log.w("Ridgeline", "Could not store display settings", error);
+            }
+        }
+
+        @JavascriptInterface public void backup(boolean importing) {
+            runOnUiThread(() -> {
+                Intent picker = new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType(importing ? "*/*" : "application/zip");
+                if (!importing) picker.putExtra(Intent.EXTRA_TITLE, "ridgeline-backup-" +
+                    java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".zip");
+                try { startActivityForResult(picker, importing ? IMPORT_BACKUP : EXPORT_BACKUP); }
+                catch (ActivityNotFoundException error) { sendToPage("backup-picker-error"); }
+            });
+        }
+
+        @JavascriptInterface public void shareSummary(String encoded) {
+            if (encoded == null || encoded.length() > 5_000_000) return;
+            try {
+                byte[] png = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                if (png.length < 8 || png[0] != (byte) 137 || png[1] != 'P' || png[2] != 'N' || png[3] != 'G') return;
+                var directory = new java.io.File(getCacheDir(), "summaries");
+                if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create summary folder");
+                var older = directory.listFiles();
+                if (older != null) for (var file : older) {
+                    if (System.currentTimeMillis() - file.lastModified() > 86_400_000) file.delete();
+                }
+                var file = java.io.File.createTempFile("ridgeline-", ".png", directory);
+                try (var output = new java.io.FileOutputStream(file)) { output.write(png); }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".summaries", file);
+                runOnUiThread(() -> {
+                    var share = new Intent(Intent.ACTION_SEND).setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    share.setClipData(android.content.ClipData.newRawUri("Ridgeline summary", uri));
+                    startActivity(Intent.createChooser(share, "Share summary card"));
+                });
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> sendToPage("summary-share-error"));
+            }
+        }
+
         @JavascriptInterface public void importComparisonRoute() {
             runOnUiThread(() -> {
                 try {
@@ -529,7 +629,12 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String session(String id) {
-            try { return sessions.session(id).toString(); }
+            try {
+                JSONObject saved = sessions.session(id);
+                SkiTime.addSummary(saved);
+                Tracker.addChartSlopes(saved);
+                return saved.toString();
+            }
             catch (IOException | JSONException error) { return "{}"; }
         }
 

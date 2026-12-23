@@ -33,7 +33,8 @@ function recapData() {
   const peaks = {};
   const days = new Map();
   for (const entry of selected) {
-    for (const key of ["ski", "descent", "skiTime"]) if (Number.isFinite(entry[key])) totals[key] += entry[key];
+    for (const key of ["ski", "descent"]) if (Number.isFinite(entry[key])) totals[key] += entry[key];
+    totals.skiTime += skiSeconds(entry);
     const runs = runCount(entry);
     if (Number.isFinite(runs)) totals.runs += runs;
     for (const key of ["maxSpeed", "maxAlt", "maxSlope"]) {
@@ -98,7 +99,9 @@ function renderRecap() {
       (slide.action || "") + '</section><footer class="recap-controls">' +
       button("Previous", "secondary", "back", "recap-prev", recap.index === 0 ? "disabled" : "") +
       button("Next", "primary", "chevron", "recap-next", recap.index === slides.length - 1 ? "disabled" : "") +
-      (!demo ? button("Share recap", "secondary", "share", "recap-share") : "") + '</footer>';
+      (!demo ? button("Share recap", "secondary", "share", "recap-share") +
+        button("Share summary card", "secondary", "share", "recap-summary-card") : "") +
+      '</footer>' + (!demo && recap.day == null ? personalRecords() : "");
   }
   if (!dialog.open) dialog.showModal();
 }

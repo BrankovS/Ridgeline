@@ -62,7 +62,7 @@ function displayPicker(key, title) {
 }
 const blank = { status: "idle", path: [], ski: 0, up: 0, total: 0, descent: 0, climb: 0, maxSpeed: 0, skiAvg: 0, avg: 0, altitude: null, maxAlt: null, minAlt: null, runs: 0, slope: null, elapsed: 0, skiTime: 0 };
 let settings;
-let tab = !android && location.hash === "#map" ? "map" : "track";
+let tab = android?.openStats?.() ? "stats" : !android && location.hash === "#map" ? "map" : "track";
 let selected = null;
 let mapSource = null;
 const viewport = new Terrain.Viewport();
@@ -95,7 +95,7 @@ let demoSample;
 function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
 }
-settings = { ...defaults, ...readLocal("ridgeline-settings", {}) };
+settings = { ...defaults, ...readLocal("ridgeline-settings", {}), ...JSON.parse(android?.backupSettings?.() ?? "{}") };
 applyDisplay();
 if (!android) history = readLocal("ridgeline-preview-sessions", []);
 
@@ -145,7 +145,9 @@ function formatCoordinate(number, longitude) {
 const measures = {
   speed: [3.6, 2.236936, "km/h", "mph", 1],
   distance: [.001, 1 / 1609.344, "km", "mi", 1],
-  height: [1, 3.28084, "m", "ft", 0]
+  height: [1, 3.28084, "m", "ft", 0],
+  slope: [1, 1, "°", "°", 1],
+  g: [1, 1, "g", "g", 2]
 };
 function value(number, measure, places) {
   if (!Number.isFinite(number)) return "—";
@@ -197,7 +199,10 @@ function dashboard(item, review = false) {
     '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' + formatCoordinate(item.lon, true) + '</div></div>' + profile(item) +
     '<div class="actions">' + (review ? button("View route", "primary", "map", "route") : primary) + completionAction + '</div>' +
     (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
-      button("Runs & lifts", "secondary", "ski", "review-trips") + button("Altitude & speed", "secondary", "stats", "review-charts") + '</div>' : "") +
+      button("Runs & lifts", "secondary", "ski", "review-trips") + button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "") +
+    (review && !item.sample ? '<div class="support session-tools">' +
+      button("Share summary card", "secondary", "share", "summary-card") +
+      button("Delete session", "danger", "", "session-delete") + '</div>' : "") +
     (review ? '<div class="support">' + button("Compare with GPX", "secondary", "compare", "compare-open") + '</div>' + recapCard(item.start) : '') +
     (review ? (android && !item.sample ? '<div class="support session-tools">' +
       button("Edit run count", "secondary", "", "edit-runs") +
@@ -223,8 +228,10 @@ function statsPage() {
   return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") + recapCard() + '<div class="grid">' +
     tile("Sessions", saved.length) + tile("Downhill runs", saved.reduce((total, item) => total + runCount(item), 0)) +
     tile("Ski distance", value(sum("ski"), "distance") + " " + unit("distance")) + tile("Vertical descent", value(sum("descent"), "height") + " " + unit("height")) +
-    tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Time skiing", timeLabel(sum("skiTime"))) +
-    tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>';
+    tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Moving ski time", timeLabel(saved.reduce((seconds, item) => seconds + skiSeconds(item), 0))) +
+    tile("Recorded time", timeLabel(sum("elapsed"))) +
+    tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
+    '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>' + personalRecords();
 }
 function openSession(entry) {
   if (!entry || !android || entry.sample) return entry;
@@ -479,6 +486,7 @@ function mapPage() {
     '<div class="map-footer">' +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
+    (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "") + '</div>';
 }
 function settingsPage() {
@@ -487,6 +495,9 @@ function settingsPage() {
     displayPicker("theme", "Colour theme") + '</section>' +
     '<div class="surface"><label class="setting"><div><h3>Units</h3><p>Speed, distance, and elevation</p></div><select id="units"><option value="metric"' + (settings.imperial ? "" : " selected") + '>Metric</option><option value="imperial"' + (settings.imperial ? " selected" : "") + '>Imperial</option></select></label>' +
     '<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div><input id="auto" type="checkbox"' + (settings.auto ? " checked" : "") + '></label></div>' +
+    (android?.backup ? '<div class="surface"><h3>Backup & restore</h3><p>Save sessions and settings to a ZIP file, or merge a backup into this device.</p><div class="support review-links">' +
+      button("Export backup", "secondary", "download", "backup-export") +
+      button("Import backup", "secondary", "", "backup-import") + '</div></div>' : "") +
     (android ? '<div class="surface"><h3>Background recording</h3><p>Start a session before locking your screen or switching apps. If your phone interrupts recording, review its battery settings for Ridgeline.</p><div class="support">' + button("Battery settings", "secondary", "settings", "battery") + '</div></div>' : "") +
     '<div class="surface"><h3>Free and offline</h3><p>All features are included. Sessions and location data stay on this device. Sharing a GPX file is optional.</p></div>' +
     '<div class="surface"><h3>Sample dashboard</h3><p>Explore a sample ski day. Sample sessions are excluded from lifetime stats.</p><div class="support">' + button(demo ? "Hide sample" : "Show sample", "secondary", "mountain", "demo", android && active.status !== "idle" ? "disabled" : "") + '</div></div>';
@@ -582,7 +593,9 @@ function modal(title, copy, controls) {
   dialog.showModal();
 }
 function saveSettings() {
-  localStorage.setItem("ridgeline-settings", JSON.stringify(settings));
+  const payload = JSON.stringify(settings);
+  localStorage.setItem("ridgeline-settings", payload);
+  android?.syncDisplaySettings?.(payload);
 }
 function saveRunCount(detected = false) {
   if (!android || !selected) return;
@@ -642,7 +655,7 @@ function loadHistory() {
   if (android) history = JSON.parse(android.history());
 }
 window.onRidgelineEvent = event => {
-  if (handleVideoEvent(event)) return;
+  if (handleExtraEvent(event) || handleVideoEvent(event)) return;
   if (event === "comparison-file-size" || event === "comparison-file-error") {
     notify(event === "comparison-file-size" ? "Choose a GPX file under 6 MB." : "Could not read the GPX file.");
     return;
@@ -718,6 +731,7 @@ document.addEventListener("click", event => {
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if (action.startsWith("video-") && videoAction(action, current)) return;
+  if (extraAction(action, current, control)) return;
   if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {
     case "units":
@@ -849,6 +863,7 @@ document.addEventListener("click", event => {
   }
 });
 if (android) {
+  saveSettings();
   loadHistory();
   refreshNative();
   setInterval(refreshNative, 1000);

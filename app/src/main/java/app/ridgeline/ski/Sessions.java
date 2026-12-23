@@ -14,6 +14,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Sessions {
+    private static final Object SAVED_FILES = new Object();
     private final File directory;
     private final AtomicFile draft;
 
@@ -39,37 +40,73 @@ final class Sessions {
     void save(JSONObject data) throws IOException, JSONException {
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create sessions directory");
         data.put("status", "finished");
-        write(file(data.getString("id")), data);
+        synchronized (SAVED_FILES) { write(file(data.getString("id")), data); }
         discard();
     }
 
-    synchronized JSONObject session(String id) throws IOException, JSONException {
-        if (!id.matches("[0-9a-f-]{36}")) throw new IOException("Invalid session identifier");
-        AtomicFile entry = file(id);
-        JSONObject data = read(entry);
-        if (data.has("id")) {
-            boolean hadCurrentMetrics = Tracker.hasCurrentMetrics(data);
-            if (!hadCurrentMetrics) Tracker.recalculate(data, data.optBoolean("autoPause", true));
-            boolean renewedSlope = Tracker.upgradeSlope(data);
-            if (renewedSlope || (!hadCurrentMetrics && Tracker.hasCurrentMetrics(data))) {
-                try {
-                    write(entry, data);
-                } catch (IOException error) {
-                    android.util.Log.w("Ridgeline", "Unable to store recalculated session", error);
+    JSONObject session(String id) throws IOException, JSONException {
+        if (id == null || !id.matches("[0-9a-f-]{36}")) throw new IOException("Invalid session identifier");
+        synchronized (SAVED_FILES) {
+            AtomicFile entry = file(id);
+            JSONObject data = read(entry);
+            if (data.has("id")) {
+                boolean hadCurrentMetrics = Tracker.hasCurrentMetrics(data);
+                if (!hadCurrentMetrics) Tracker.recalculate(data, data.optBoolean("autoPause", true));
+                boolean renewedSlope = Tracker.upgradeSlope(data);
+                if (renewedSlope || (!hadCurrentMetrics && Tracker.hasCurrentMetrics(data))) {
+                    try {
+                        write(entry, data);
+                    } catch (IOException error) {
+                        android.util.Log.w("Ridgeline", "Unable to store recalculated session", error);
+                    }
                 }
             }
+            return data;
         }
-        return data;
     }
 
-    synchronized boolean setRunOverride(String id, int runs) throws IOException, JSONException {
+    boolean delete(String id) {
+        if (id == null || !id.matches("[0-9a-f-]{36}")) return false;
+        synchronized (SAVED_FILES) {
+            AtomicFile entry = file(id);
+            if (!entry.getBaseFile().isFile()) return false;
+            entry.delete();
+            return !entry.getBaseFile().exists();
+        }
+    }
+
+    int[] merge(JSONArray entries) throws JSONException, IOException {
+        synchronized (SAVED_FILES) {
+            if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create sessions directory");
+            var added = new ArrayList<AtomicFile>();
+            int skipped = 0;
+            try {
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject session = entries.getJSONObject(i);
+                    String id = session.getString("id");
+                    AtomicFile target = file(id);
+                    if (target.getBaseFile().exists() || id.equals(TrackingService.activeId)) { skipped++; continue; }
+                    added.add(target);
+                    write(target, session);
+                }
+            } catch (IOException | JSONException error) {
+                for (AtomicFile entry : added) entry.delete();
+                throw error;
+            }
+            return new int[]{added.size(), skipped};
+        }
+    }
+
+    boolean setRunOverride(String id, int runs) throws IOException, JSONException {
         if (runs < -1 || runs > 999) return false;
-        JSONObject data = session(id);
-        if (!data.has("id")) return false;
-        if (runs < 0) data.remove("runOverride");
-        else data.put("runOverride", runs);
-        write(file(id), data);
-        return true;
+        synchronized (SAVED_FILES) {
+            JSONObject data = session(id);
+            if (!data.has("id")) return false;
+            if (runs < 0) data.remove("runOverride");
+            else data.put("runOverride", runs);
+            write(file(id), data);
+            return true;
+        }
     }
 
     JSONArray history() {
@@ -80,6 +117,7 @@ final class Sessions {
             try {
                 String name = entry.getName();
                 JSONObject data = session(name.substring(0, name.length() - 5));
+                SkiTime.addSummary(data);
                 data.remove("path");
                 if (data.has("id")) entries.add(data);
             } catch (IOException | JSONException error) {

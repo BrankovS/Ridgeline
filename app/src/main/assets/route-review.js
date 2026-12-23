@@ -23,6 +23,20 @@ const RouteReview = (() => {
       return Math.max(Math.min(left.speed, right.speed), Math.min(Math.max(left.speed, right.speed), point.speed));
     });
     points.forEach((point, index) => { point.speed = estimatedSpeeds[index]; });
+    let left = 0;
+    for (let i = 1; !item.chartSlope && i < points.length; i++) {
+      const current = points[i];
+      if (current.split || current.mode !== "ski" || !Number.isFinite(current.alt)) {
+        left = i;
+        continue;
+      }
+      while (left + 3 < i && current.d - points[left + 1].d >= 50) left++;
+      const first = points[left];
+      const length = current.d - first.d;
+      if (length < 45 || length > 85 || current.t - first.t > 35000 || i - left < 3) continue;
+      const slope = Math.atan2(first.alt - current.alt, length) * 180 / Math.PI;
+      if (slope >= 0 && slope <= 65) current.slope = slope;
+    }
     const parts = segments(points);
     const result = { points, parts };
     sources.set(item, result);
@@ -105,7 +119,7 @@ const RouteReview = (() => {
     if (next.split) return { gap: true, d: first.d, t: time };
     const f = (time - first.t) / (next.t - first.t);
     const point = { t: time };
-    for (const key of ["lat", "lon", "d", "alt", "speed"]) {
+    for (const key of ["lat", "lon", "d", "alt", "speed", "slope", "g"]) {
       if (Number.isFinite(first[key]) && Number.isFinite(next[key])) point[key] = first[key] + f * (next[key] - first[key]);
     }
     return point;
@@ -133,8 +147,9 @@ const RouteReview = (() => {
   }
 
   function chart(points, key, axis, large = false) {
-    const type = key === "alt" ? "height" : "speed";
-    const title = key === "alt" ? (large ? "Altitude" : "Elevation profile") : "Speed";
+    const type = key === "alt" ? "height" : key;
+    const title = key === "alt" ? (large ? "Elevation" : "Elevation profile") :
+      { speed: "Speed", slope: "Slope steepness", g: "Accelerometer G-force" }[key];
     const label = unit(type) + " / " + (axis === "t" ? "time" : unit("distance"));
     const heading = '<div class="profile-head"><h2 class="chart-title">' + title + '</h2><span class="chart-unit">' + label + '</span></div>';
     const factor = measures[type][settings.imperial ? 1 : 0];
@@ -154,10 +169,10 @@ const RouteReview = (() => {
     }
     const empty = '<section class="profile">' + heading + '<div class="chart-placeholder">No ' + title.toLowerCase() + ' data for this interval</div></section>';
     if (!(end > start) || !sections.some(section => section.length > 1)) return empty;
-    if (key === "speed") min = 0;
-    const spread = Math.max(key === "alt" ? 20 * factor : 5, max - min);
+    if (key === "speed" || key === "slope") min = 0;
+    const spread = Math.max(key === "alt" ? 20 * factor : key === "g" ? .2 : 5, max - min);
     const step = niceStep(spread, 4);
-    const low = Math.floor((key === "alt" ? min - .08 * spread : 0) / step) * step;
+    const low = Math.floor((key === "alt" || key === "g" ? Math.max(key === "g" ? 0 : -Infinity, min - .08 * spread) : 0) / step) * step;
     const high = Math.max(low + step, Math.ceil((max + .08 * spread) / step) * step);
     const bottom = large ? 144 : 80;
     const x = value => 39 + (value - start) / (end - start) * 295;

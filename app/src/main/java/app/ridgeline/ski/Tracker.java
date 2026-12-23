@@ -47,16 +47,16 @@ final class Tracker {
     private long resumedAt;
     private double latitude = Double.NaN, longitude = Double.NaN;
 
-    record Fix(double lat, double lon, double alt, double accuracy, double speed, long time, long tick, double rawAlt) {
+    record Fix(double lat, double lon, double alt, double accuracy, double speed, long time, long tick, double rawAlt, double g) {
         Fix(double lat, double lon, double alt, double accuracy, double speed, long time, long tick) {
-            this(lat, lon, alt, accuracy, speed, time, tick, alt);
+            this(lat, lon, alt, accuracy, speed, time, tick, alt, Double.NaN);
         }
     }
     private record Leg(Fix from, Fix to, double distance, double speed) {
         double seconds() { return (to.tick - from.tick) / 1000.0; }
     }
     private record Recorded(double lat, double lon, double altitude, double rawAltitude, double distance,
-                            long time, String mode, boolean split, double speed) {}
+                            long time, String mode, boolean split, double speed, double g) {}
 
     Tracker(long time, long tick, boolean auto) {
         id = UUID.randomUUID().toString();
@@ -98,7 +98,7 @@ final class Tracker {
                 if (point == null) continue;
                 route.add(new Recorded(point.optDouble("lat"), point.optDouble("lon"), point.optDouble("alt"),
                     point.optDouble("rawAlt", point.optDouble("alt")),
-                    point.optDouble("d", 0), point.optLong("t"), point.optString("mode"), point.optBoolean("break"), point.optDouble("speed")));
+                    point.optDouble("d", 0), point.optLong("t"), point.optString("mode"), point.optBoolean("break"), point.optDouble("speed"), point.optDouble("g")));
             }
         }
         breakNext = !route.isEmpty();
@@ -136,7 +136,7 @@ final class Tracker {
             double alt = point.optDouble("rawAlt", point.optDouble("alt"));
             hasElevation |= Double.isFinite(alt);
             double routeDistance = point.optDouble("d");
-            replay.accept(new Fix(lat, lon, alt, 5, point.optDouble("speed"), time, time), routeDistance - lastDistance);
+            replay.accept(new Fix(lat, lon, alt, 5, point.optDouble("speed"), time, time, alt, point.optDouble("g")), routeDistance - lastDistance);
             lastDistance = routeDistance;
             last = time;
         }
@@ -152,6 +152,23 @@ final class Tracker {
         double duration = saved.optDouble("elapsedMillis", saved.optLong("elapsed") * 1000.0) / 1000.0;
         saved.put("avg", duration > 0 ? replay.total / duration : 0);
         return saved;
+    }
+
+    static void addChartSlopes(JSONObject saved) throws JSONException {
+        JSONArray points = saved.optJSONArray("path");
+        if (points == null) return;
+        DownhillGrade grade = new DownhillGrade();
+        JSONObject before = null;
+        for (int i = 0; i < points.length(); i++) {
+            JSONObject point = points.optJSONObject(i);
+            if (point != null && before != null && SKI.equals(point.optString("mode")) && !point.optBoolean("break")) {
+                grade.add(before.optDouble("d"), before.optDouble("alt"), before.optLong("t"),
+                    point.optDouble("d"), point.optDouble("alt"), point.optLong("t"));
+                finite(point, "slope", grade.current());
+            } else grade.reset();
+            before = point;
+        }
+        saved.put("chartSlope", true);
     }
 
     static boolean upgradeSlope(JSONObject saved) throws JSONException {
@@ -264,7 +281,7 @@ final class Tracker {
             }
         }
         double filtered = filterAltitude(point.alt);
-        Fix fix = new Fix(point.lat, point.lon, filtered, point.accuracy, point.speed, point.time, point.tick, point.rawAlt);
+        Fix fix = new Fix(point.lat, point.lon, filtered, point.accuracy, point.speed, point.time, point.tick, point.rawAlt, point.g);
         if (previous == null) record(fix, "ready", Double.NaN);
         else pending.addLast(new Leg(previous, fix, distance, Math.max(0, Math.min(speed, 58))));
         latitude = point.lat;
@@ -429,7 +446,7 @@ final class Tracker {
     }
 
     private void record(Fix fix, String kind, double speed) {
-        route.add(new Recorded(fix.lat, fix.lon, fix.alt, fix.rawAlt, total, fix.time, kind, breakNext, speed));
+        route.add(new Recorded(fix.lat, fix.lon, fix.alt, fix.rawAlt, total, fix.time, kind, breakNext, speed, fix.g));
         breakNext = false;
     }
 
@@ -466,6 +483,7 @@ final class Tracker {
                 .put("d", point.distance).put("t", point.time).put("mode", point.mode);
             finite(entry, "alt", point.altitude);
             finite(entry, "speed", point.speed);
+            finite(entry, "g", point.g);
             if (!compact && point.rawAltitude != point.altitude) finite(entry, "rawAlt", point.rawAltitude);
             if (point.split) entry.put("break", true);
             points.put(entry);

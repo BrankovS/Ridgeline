@@ -38,6 +38,8 @@ public final class TrackingService extends Service implements LocationListener, 
     private Tracker tracker;
     private LocationManager locations;
     private SensorManager sensors;
+    private double accelerationG = Double.NaN;
+    private long accelerationTick;
     private PowerManager.WakeLock recordingLock;
     private Sessions sessions;
     private long lastCheckpoint;
@@ -150,6 +152,7 @@ public final class TrackingService extends Service implements LocationListener, 
         unsubscribe();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
+        SkiWidgets.refresh(this, true);
         event(save ? hasRoute ? "saved" : "empty" : "discarded");
         return START_NOT_STICKY;
     }
@@ -174,6 +177,7 @@ public final class TrackingService extends Service implements LocationListener, 
             String status = snapshot.optString("status");
             if (!status.equals(previousStatus)) {
                 previousStatus = status;
+                SkiWidgets.refresh(this, false);
                 getSystemService(NotificationManager.class).notify(NOTICE, notification(status));
             }
         } catch (JSONException error) {
@@ -183,6 +187,7 @@ public final class TrackingService extends Service implements LocationListener, 
 
     private void checkpoint(long tick) {
         lastCheckpoint = tick;
+        SkiWidgets.refresh(this, false);
         try {
             sessions.checkpoint(tracker.snapshot(tick, false));
         } catch (IOException | JSONException error) {
@@ -199,6 +204,9 @@ public final class TrackingService extends Service implements LocationListener, 
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1600, 0, this, Looper.getMainLooper());
             Sensor pressure = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE);
             if (pressure != null) sensors.registerListener(this, pressure, SensorManager.SENSOR_DELAY_NORMAL);
+            Sensor accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            accelerationG = Double.NaN;
+            if (accelerometer != null) sensors.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME);
             listening = true;
         } catch (RuntimeException error) {
             unsubscribe();
@@ -229,12 +237,20 @@ public final class TrackingService extends Service implements LocationListener, 
         if (fixTick <= tracker.lastFixTick() || tick - fixTick > 8000 || fixTick > tick + 1000) return;
         boolean reliableSpeed = location.hasSpeed()
             && (!location.hasSpeedAccuracy() || location.getSpeedAccuracyMetersPerSecond() <= 2.5);
-        tracker.accept(new Tracker.Fix(location.getLatitude(), location.getLongitude(), elevation.altitude(location, tick),
-            location.getAccuracy(), reliableSpeed ? location.getSpeed() : Double.NaN, location.getTime(), fixTick));
+        double altitude = elevation.altitude(location, tick);
+        tracker.accept(new Tracker.Fix(location.getLatitude(), location.getLongitude(), altitude,
+            location.getAccuracy(), reliableSpeed ? location.getSpeed() : Double.NaN, location.getTime(), fixTick,
+            altitude, Math.abs(fixTick - accelerationTick) <= 1500 ? accelerationG : Double.NaN));
     }
 
     @Override public void onSensorChanged(SensorEvent event) {
         if (event.sensor.getType() == Sensor.TYPE_PRESSURE) elevation.pressure(event.values[0], SystemClock.elapsedRealtime());
+        if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+            double x = event.values[0], y = event.values[1], z = event.values[2];
+            double g = Math.sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH;
+            accelerationG = Double.isFinite(accelerationG) ? .85 * accelerationG + .15 * g : g;
+            accelerationTick = event.timestamp / 1_000_000;
+        }
     }
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 

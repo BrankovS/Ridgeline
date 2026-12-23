@@ -52,6 +52,14 @@ final class OfflineMaps {
         return catalog;
     }
 
+    boolean delete(String id) {
+        if (id == null || !id.matches("[0-9a-f-]{36}")) return false;
+        AtomicFile entry = new AtomicFile(new File(directory, id + ".json"));
+        if (!entry.getBaseFile().isFile()) return false;
+        entry.delete();
+        return !entry.getBaseFile().exists();
+    }
+
     String importPack(Uri source) throws IOException, JSONException {
         byte[] bytes;
         try (InputStream input = context.getContentResolver().openInputStream(source)) {

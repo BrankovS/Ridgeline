@@ -12,6 +12,20 @@
 
     <application android:allowBackup="false" android:label="Ridgeline" android:icon="@drawable/ic_ridgeline"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="app.ridgeline.ski.summaries" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths"/>
+        </provider>
+        <activity android:name=".SkiWidgets$StartActivity" android:exported="false"/>
+        <receiver android:name=".SkiWidgets$Track" android:exported="false" android:label="Ridgeline Track Control">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/track_widget"/>
+        </receiver>
+        <receiver android:name=".SkiWidgets$Season" android:exported="false" android:label="Ridgeline Season Recap">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/season_widget"/>
+        </receiver>
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:enableOnBackInvokedCallback="true">
