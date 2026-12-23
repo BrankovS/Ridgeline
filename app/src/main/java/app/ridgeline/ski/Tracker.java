@@ -9,7 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Tracker {
-    private static final int METRICS_VERSION = 2;
+    private static final int METRICS_VERSION = 3;
     private static final long MAX_GAP = 15_000;
     private static final long FOLLOWING_WINDOW = 10_000;
     private static final long PRECEDING_WINDOW = 10_000;
@@ -36,6 +36,7 @@ final class Tracker {
     private double liftBase = Double.NaN, liftTop = Double.NaN;
     private long liftStart;
     private boolean liftConfirmed;
+    private final ArrayDeque<Leg> ascent = new ArrayDeque<>();
     private double lastSkiSpeed = Double.NaN;
     private int runs;
     private boolean countedRun;
@@ -56,7 +57,11 @@ final class Tracker {
         double seconds() { return (to.tick - from.tick) / 1000.0; }
     }
     private record Recorded(double lat, double lon, double altitude, double rawAltitude, double distance,
-                            long time, String mode, boolean split, double speed, double g) {}
+                            long time, String mode, boolean split, double speed, double g, boolean confirmed) {
+        Recorded asLift() {
+            return new Recorded(lat, lon, altitude, rawAltitude, distance, time, LIFT, split, speed, g, true);
+        }
+    }
 
     Tracker(long time, long tick, boolean auto) {
         id = UUID.randomUUID().toString();
@@ -98,7 +103,7 @@ final class Tracker {
                 if (point == null) continue;
                 route.add(new Recorded(point.optDouble("lat"), point.optDouble("lon"), point.optDouble("alt"),
                     point.optDouble("rawAlt", point.optDouble("alt")),
-                    point.optDouble("d", 0), point.optLong("t"), point.optString("mode"), point.optBoolean("break"), point.optDouble("speed"), point.optDouble("g")));
+                    point.optDouble("d", 0), point.optLong("t"), point.optString("mode"), point.optBoolean("break"), point.optDouble("speed"), point.optDouble("g"), point.optBoolean("liftConfirmed")));
             }
         }
         breakNext = !route.isEmpty();
@@ -142,6 +147,8 @@ final class Tracker {
         }
         if (!hasElevation || (replay.route.size() < 2 && replay.pending.isEmpty())) return saved;
         replay.flush();
+        // Never replace a stored route with a partial reconstruction.
+        if (replay.route.size() != points.length()) return saved;
         JSONObject computed = replay.snapshot(last, false);
         for (String key : new String[]{"metricsVersion", "autoPause", "runs", "countedRun", "runHigh",
             "runDistance", "runSeconds", "ski", "up", "total", "climb", "descent", "skiTime",
@@ -288,6 +295,7 @@ final class Tracker {
         finishVertical();
         previous = null;
         window.clear();
+        ascent.clear();
         lastAltitude = secondLastAltitude = Double.NaN;
         verticalPivot = verticalExtreme = Double.NaN;
         verticalDirection = 0;
@@ -407,6 +415,8 @@ final class Tracker {
     }
 
     private void commitRecordedLeg(Leg leg) {
+        if (!liftConfirmed) checkShortLift(leg);
+        else ascent.clear();
         total += leg.distance;
         boolean uphill = mode.equals(LIFT);
         boolean downhill = mode.equals(SKI);
@@ -426,8 +436,67 @@ final class Tracker {
         record(leg.to, mode, leg.distance == 0 ? 0 : leg.speed);
     }
 
+    // A small rise alone is usually a roller. Look for a cable-like trajectory
+    // over a continuous stretch, including shallow legs classified as flat.
+    private void checkShortLift(Leg leg) {
+        if (SKI.equals(mode) || leg.seconds() > 6 || leg.distance <= 0 ||
+            !Double.isFinite(leg.from.alt) || !Double.isFinite(leg.to.alt) ||
+            leg.speed < 1.15 || leg.speed > 7.5) {
+            ascent.clear();
+            return;
+        }
+        ascent.addLast(leg);
+        while (leg.to.tick - ascent.getFirst().from.tick > 75_000) ascent.removeFirst();
+        if (ascent.size() < 9) return;
+        Fix base = ascent.getFirst().from;
+        double seconds = (leg.to.tick - base.tick) / 1000.0;
+        double gain = leg.to.alt - base.alt;
+        if (seconds < 32 || gain < 12) return;
+        double length = 0, speedSum = 0, squares = 0, high = base.alt;
+        double middle = Double.NaN;
+        long midpoint = base.tick + (leg.to.tick - base.tick) / 2;
+        for (Leg sample : ascent) {
+            length += sample.distance;
+            speedSum += sample.speed * sample.seconds();
+            squares += sample.speed * sample.speed * sample.seconds();
+            high = Math.max(high, sample.to.alt);
+            if (sample.to.alt < high - 3) return;
+            if (sample.to.tick <= midpoint) middle = sample.to.alt;
+        }
+        double mean = speedSum / seconds;
+        double chord = distance(base, leg.to);
+        // Reject turns, inconsistent GPS motion, isolated altitude steps and coasting.
+        if (length < 75 || chord < .92 * length || chord > 1.12 * length ||
+            gain < .045 * length || mean < 1.55 || Math.abs(length / seconds - mean) > mean * .22 ||
+            squares / seconds - mean * mean > .045 * mean * mean ||
+            !(middle - base.alt >= gain * .20 && leg.to.alt - middle >= gain * .20)) return;
+
+        // Only flat and uphill legs are eligible, so ski distance is unchanged.
+        // Backfill the approach to confirmation for replay and lift distance.
+        for (int i = route.size() - ascent.size() + 1; i < route.size(); i++) {
+            Recorded point = route.get(i);
+            if (!LIFT.equals(point.mode)) up += point.distance - route.get(i - 1).distance;
+            route.set(i, point.asLift());
+        }
+        liftBase = base.alt;
+        liftStart = base.tick;
+        liftTop = high;
+        mode = LIFT;
+        confirmLift();
+    }
+
+    private void confirmLift() {
+        liftConfirmed = true;
+        countedRun = false;
+        clearRunCandidate();
+        ascent.clear();
+    }
+
     private String classify(Leg leg, double rise, double localRise, double seconds, double horizontal) {
         if (seconds >= 7) {
+            // Keep shallow stretches of an already confirmed ride together.
+            if (liftConfirmed && leg.speed >= 1.15 && leg.speed <= 7.5 &&
+                rise >= 2 && localRise >= 0 && leg.to.alt >= liftTop - 2) return LIFT;
             if (horizontal >= 12 && localRise >= 1 && rise >= Math.max(7, seconds * .38)
                 && rise / horizontal >= .06) return LIFT;
             if (leg.speed >= 1.05 && (localRise <= -4 || localRise <= 1 && rise <= -Math.max(4, seconds * .15))) return SKI;
@@ -445,9 +514,7 @@ final class Tracker {
             }
             liftTop = Math.max(liftTop, leg.to.alt);
             if (!liftConfirmed && liftTop - liftBase >= MIN_LIFT_GAIN && leg.to.tick - liftStart >= MIN_LIFT_TIME) {
-                liftConfirmed = true;
-                countedRun = false;
-                clearRunCandidate();
+                confirmLift();
             }
         } else if (downhill) {
             if (Double.isFinite(liftTop) && (!Double.isFinite(leg.to.alt) || leg.to.alt <= liftTop - 5)) {
@@ -512,7 +579,7 @@ final class Tracker {
     }
 
     private void record(Fix fix, String kind, double speed) {
-        route.add(new Recorded(fix.lat, fix.lon, fix.alt, fix.rawAlt, total, fix.time, kind, breakNext, speed, fix.g));
+        route.add(new Recorded(fix.lat, fix.lon, fix.alt, fix.rawAlt, total, fix.time, kind, breakNext, speed, fix.g, LIFT.equals(kind) && liftConfirmed));
         breakNext = false;
     }
 
@@ -551,6 +618,7 @@ final class Tracker {
             finite(entry, "speed", point.speed);
             finite(entry, "g", point.g);
             if (!compact && point.rawAltitude != point.altitude) finite(entry, "rawAlt", point.rawAltitude);
+            if (point.confirmed) entry.put("liftConfirmed", true);
             if (point.split) entry.put("break", true);
             points.put(entry);
         }

@@ -37,14 +37,14 @@ const RouteReview = (() => {
       const slope = Math.atan2(first.alt - current.alt, length) * 180 / Math.PI;
       if (slope >= 0 && slope <= 65) current.slope = slope;
     }
-    const detected = segments(points);
+    const detected = segments(points, item.metricsVersion >= 3);
     const parts = item.runRanges?.length ? applyRunRanges(points, detected, item.runRanges) : detected;
     const result = { points, parts };
     sources.set(item, result);
     return result;
   }
 
-  function segments(points) {
+  function segments(points, nativeConfirmation) {
     const parts = [];
     let run = null, lift = null, liftConfirmed = false;
     let runNumber = 0, liftNumber = 0;
@@ -87,13 +87,16 @@ const RouteReview = (() => {
       if (point.mode === "lift") {
         lift = extend(lift, "lift", index - 1, index);
         const first = points[lift.from];
-        if (!liftConfirmed && point.alt - first.alt >= 25 && point.t - first.t >= 20000) {
+        // New recordings carry the tracker's decision, including short lifts.
+        const confirmed = point.liftConfirmed || !nativeConfirmation &&
+          point.alt - first.alt >= 25 && point.t - first.t >= 20000;
+        if (!liftConfirmed && confirmed) {
           finish(run);
           run = null;
           liftConfirmed = true;
         }
       } else if (point.mode === "ski") {
-        if (lift && (liftConfirmed || !Number.isFinite(point.alt) || point.alt <= lift.high - 5)) {
+        if (lift && (!Number.isFinite(point.alt) || point.alt <= lift.high - 5)) {
           finish(lift);
           lift = null;
           liftConfirmed = false;
