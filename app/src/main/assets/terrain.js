@@ -365,9 +365,10 @@ const Terrain = (() => {
       this.scale.style.width = (scale.width * 23.5) + "%";
       const labels = this.drawing.querySelector("[data-map-labels]");
       if (labels && this.labelView !== viewBox) {
-        labels.innerHTML = this.ski?.network.items.length ? "" : this.labels(width, height);
+        const boxes = [];
         const symbols = this.drawing.querySelector("[data-ski-decorations]");
-        if (symbols) symbols.innerHTML = SkiMaps.decorations(this.ski.network, x, y, width, height, this.ski.chosen);
+        if (symbols) symbols.innerHTML = SkiMaps.decorations(this.ski.network, x, y, width, height, this.ski.chosen, boxes);
+        labels.innerHTML = this.labels(width, height, boxes);
         this.labelView = viewBox;
       }
       const marks = this.drawing.querySelector("[data-route-marks]");
@@ -446,27 +447,35 @@ const Terrain = (() => {
       }
     }
 
-    labels(width, height) {
+    labels(width, height, boxes = []) {
       const { x, y } = this.camera;
       const unit = width / 350;
       const locations = this.pack.labels.filter(label => label.x > x + 24 * unit && label.y > y + 23 * unit
         && label.x < x + width - 24 * unit && label.y < y + height - 23 * unit);
-      const priority = { place: 0, peak: 1, hut: 2 };
-      locations.sort((a, b) => priority[a.kind] - priority[b.kind]);
-      const boxes = [];
+      const priority = item => item.major ? 0 : item.kind === "peak" && item.height ? 1 :
+        item.kind === "place" ? 2 : 3;
+      const center = item => Math.hypot(item.x-x-width/2,item.y-y-height/2);
+      locations.sort((a,b) => priority(a)-priority(b) ||
+        (a.kind==="peak" && b.kind==="peak" ? Number(b.height)-Number(a.height) : 0) || center(a)-center(b));
+      // Leave space for the compass, zoom buttons and scale bar.
+      boxes.push([x+width-55*unit,y,x+width,y+195*unit],[x,y+height-40*unit,x+100*unit,y+height]);
       const visible = [];
       for (const item of locations) {
-        const size = (item.kind === "place" ? 13 : 10) * unit;
+        const size = (item.major ? 13 : item.kind === "place" ? 11 : 10) * unit;
         const glyph = item.kind === "peak" ? "▲" : item.kind === "hut" ? "▪" : "•";
-        const elevation = typeof item.height === "string" && /^[0-9., ]{1,10}$/.test(item.height) ? " " + item.height + " m" : "";
+        const elevation = typeof item.height === "string" && /^[0-9., ]{1,10}$/.test(item.height) ? " " + (this.imperial && Number.isFinite(+item.height) ? Math.round(+item.height*3.28084)+" ft" : item.height+" m") : "";
         const name = item.name.length > 32 ? item.name.slice(0, 31) + "…" : item.name;
         const caption = glyph + " " + name + elevation;
         const radius = Math.max(19 * unit, caption.length * size * .33);
         const labelX = Math.min(x + width - radius - 7 * unit, Math.max(x + radius + 7 * unit, item.x));
-        const box = [labelX - radius, item.y - size * 2.3, labelX + radius, item.y + size * .8];
-        if (boxes.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
-        boxes.push(box);
-        visible.push('<text class="map-label map-label-' + item.kind + '" text-anchor="middle" x="' + labelX + '" y="' + item.y +
+        const baseline = [item.y,item.y-size*1.35,item.y+size*1.35].find(by => {
+          const box = [labelX-radius,by-size*1.15,labelX+radius,by+size*.5];
+          if (boxes.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) return false;
+          boxes.push(box);
+          return true;
+        });
+        if (baseline == null) continue;
+        visible.push('<text class="map-label map-label-' + item.kind + '" text-anchor="middle" x="' + labelX + '" y="' + baseline +
           '" font-size="' + size + '" stroke-width="' + 2.4 * unit + '">' + escape(caption) + '</text>');
       }
       return visible.join("");

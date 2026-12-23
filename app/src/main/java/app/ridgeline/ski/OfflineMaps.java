@@ -83,6 +83,15 @@ final class OfflineMaps {
         return savePack(map);
     }
 
+    synchronized void updateFields(String id, JSONObject fields) throws JSONException, IOException {
+        JSONObject current = new JSONObject(pack(id));
+        for (var keys = fields.keys(); keys.hasNext();) {
+            String key = keys.next();
+            current.put(key, fields.get(key));
+        }
+        savePack(current, id);
+    }
+
     String savePack(JSONObject map) throws IOException, JSONException {
         return savePack(map, null);
     }

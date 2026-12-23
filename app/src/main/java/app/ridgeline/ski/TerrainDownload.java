@@ -246,7 +246,7 @@ final class TerrainDownload {
             (way["aerialway"~"chair_lift|drag_lift|t-bar|platter|gondola|cable_car|magic_carpet|mixed_lift|rope_tow"];
             way["piste:type"~"(^|;)(downhill|nordic|connection)(;|$)"];
             relation["piste:type"="downhill"];relation["route"="piste"]["piste:type"!~"nordic|skitour|sled|hike"];way["highway"~"primary|secondary|tertiary"];way["natural"="water"];
-            node["natural"="peak"];node["place"~"village|hamlet"];node["tourism"="alpine_hut"];);out geom;
+            node["natural"="peak"];node["place"~"^(city|town|village|hamlet|locality|isolated_dwelling|suburb)$"]["name"];node["tourism"~"^(alpine_hut|wilderness_hut)$"];);out geom;
             """, area.south, area.west, area.north, area.east);
         JSONObject response = new JSONObject(text(OVERPASS + encode(query), 6_000_000));
         if (response.has("remark")) throw new IOException("Incomplete piste download");
@@ -381,6 +381,45 @@ final class TerrainDownload {
         return null;
     }
 
+    static JSONArray placeNames(JSONObject pack) throws IOException, JSONException {
+        JSONArray bounds = pack.getJSONArray("bounds");
+        Area area = new Area(bounds.getDouble(0),bounds.getDouble(1),bounds.getDouble(2),bounds.getDouble(3));
+        if (area.east-area.west>1.5 || area.north-area.south>.4) throw new IOException("Area too large");
+        String query = String.format(Locale.ROOT, """
+            [out:json][timeout:15][bbox:%.6f,%.6f,%.6f,%.6f];
+            (node["place"~"^(city|town|village|hamlet|locality|isolated_dwelling|suburb|neighbourhood)$"]["name"];
+             node["natural"="peak"]["name"];
+             nwr["tourism"~"^(alpine_hut|wilderness_hut)$"]["name"];
+             nwr["building"]["name"~"(alm|alp|alpe|hütte)$",i];);out center;
+            """, area.south,area.west,area.north,area.east);
+        for(String endpoint : new String[]{OVERPASS, "https://overpass-api.de/api/interpreter?data="}) {
+            try {
+                JSONObject response = new JSONObject(text(endpoint+encode(query), 1500000));
+                if (response.has("remark")) continue;
+                JSONArray result = parseNames(area, response.getJSONArray("elements"), pack.getInt("width"),pack.getInt("height"));
+                if (result.length()>0) return result;
+            } catch (IOException | JSONException unavailable) {
+                android.util.Log.w("Ridgeline", "Map name source unavailable", unavailable);
+            }
+        }
+        throw new IOException("No map names returned");
+    }
+
+    static JSONArray parseNames(Area area, JSONArray elements, int width, int height) throws JSONException {
+        JSONArray labels=new JSONArray();
+        for(int i=0;i<elements.length();i++) {
+            JSONObject element=elements.getJSONObject(i), tags=element.optJSONObject("tags");
+            if(tags==null) continue;
+            JSONObject center=element.optJSONObject("center");
+            addLabel(area,labels,center==null?element:center,tags);
+        }
+        for(int i=0;i<labels.length();i++) {
+            JSONObject label=labels.getJSONObject(i);
+            label.put("x",label.getDouble("x")*width/GRID).put("y",label.getDouble("y")*height/GRID);
+        }
+        return labels;
+    }
+
     private static void addLabel(Area area, JSONArray labels, JSONObject node, JSONObject tags) throws JSONException {
         String name = tags.optString("name");
         if (name.trim().isEmpty() || labels.length() >= 350 || !node.has("lat") || !node.has("lon")) return;
@@ -390,6 +429,7 @@ final class TerrainDownload {
         JSONObject label = new JSONObject().put("kind", kind).put("name", name.substring(0, Math.min(90, name.length())))
             .put("x", x).put("y", y);
         if (kind.equals("peak") && tags.optString("ele").matches("[0-9., ]{1,10}")) label.put("height", tags.getString("ele"));
+        if (tags.optString("place").matches("city|town|village")) label.put("major",true);
         labels.put(label);
     }
 

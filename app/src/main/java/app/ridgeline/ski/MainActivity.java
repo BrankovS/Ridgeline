@@ -645,8 +645,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     JSONObject pack = new JSONObject(offlineMaps.pack(id));
-                    pack.put("dem", TerrainDownload.elevationGrid(pack.getJSONArray("bounds")));
-                    offlineMaps.savePack(pack, id);
+                    offlineMaps.updateFields(id, new JSONObject().put("dem", TerrainDownload.elevationGrid(pack.getJSONArray("bounds"))));
                     runOnUiThread(() -> sendToPage("elevation-ready:" + id));
                 } catch (IOException | org.json.JSONException | RuntimeException error) {
                     runOnUiThread(() -> sendToPage("elevation-error"));
@@ -683,8 +682,10 @@ public class MainActivity extends Activity {
             return MAP_JOBS.download(offlineMaps, name, lat, lon, width);
         }
 
+        @JavascriptInterface public boolean refreshNames(String id) { return MAP_JOBS.refreshNames(offlineMaps, id); }
+
         @JavascriptInterface public String mapPack(String id) {
-            try { return offlineMaps.pack(id); }
+            try { return MapNames.display(offlineMaps.pack(id), getAssets()); }
             catch (IOException error) { return ""; }
         }
 

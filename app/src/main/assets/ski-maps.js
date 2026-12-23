@@ -71,7 +71,7 @@ const SkiMaps = (() => {
       + paths.map(path => path.hit).join("") + '<g data-ski-decorations></g>';
   }
 
-  function decorations(network, x, y, width, height, chosen) {
+  function decorations(network, x, y, width, height, chosen, boxes = []) {
     const unit = width / 350;
     const visible = ([px, py], padding) => px >= x + padding && px <= x + width - padding
       && py >= y + padding && py <= y + height - padding;
@@ -93,6 +93,7 @@ const SkiMaps = (() => {
       if (!point) return [];
       const [px, py] = point;
       occupied.push([px, py, half]);
+      boxes.push([px-half-3*unit,py-11*unit,px+half+3*unit,py+11*unit]);
       return ['<g class="ski-network-badge" data-ski-feature="' + index + '"><rect x="' + (px - half)
         + '" y="' + (py - 9 * unit) + '" width="' + (2 * half) + '" height="' + (18 * unit)
         + '" rx="' + (5 * unit) + '" fill="' + color(track) + '"/><text x="' + px + '" y="' + py

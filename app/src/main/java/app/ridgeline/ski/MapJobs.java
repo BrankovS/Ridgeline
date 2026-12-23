@@ -7,6 +7,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class MapJobs {
+    private JSONObject names = message("idle","");
     private JSONObject search = message("idle", "");
     private JSONObject download = message("idle", "");
     private JSONObject poster = message("idle", "");
@@ -75,11 +76,14 @@ final class MapJobs {
                     JSONObject layer = pistes.get();
                     JSONObject full = new JSONObject(pack.toString());
                     for (String key : new String[]{"paths", "labels", "skiTracks"}) full.put(key, layer.get(key));
-                    id = maps.savePack(full.put("mappedFeatures", true), id);
+                    if (id == null) id = maps.savePack(full.put("mappedFeatures", true));
+                    else maps.updateFields(id,layer.put("mappedFeatures",true));
                     synchronized (this) { download = with(message("done", "Terrain and pistes saved offline."), "id", id); }
+                    if (layer.getJSONArray("labels").length()==0) refreshNames(maps,id);
                 } catch (java.util.concurrent.ExecutionException | IOException | JSONException unavailable) {
                     if (id == null) id = maps.savePack(pack);
                     synchronized (this) { download = with(message("done", "Terrain saved. Pistes unavailable."), "id", id); }
+                    refreshNames(maps,id);
                 }
             } catch (Exception error) {
                 if (pistes != null) pistes.cancel(true);
@@ -103,8 +107,32 @@ final class MapJobs {
         return true;
     }
 
+    synchronized boolean refreshNames(OfflineMaps maps, String id) {
+        if(id==null || !id.matches("[0-9a-f-]{36}") || "working".equals(names.optString("state"))
+            || ("working".equals(download.optString("state")) && id.equals(download.optString("id")))) return false;
+        names=with(message("working","Refreshing place names…"),"id",id);
+        new Thread(() -> {
+            try {
+                JSONObject pack=new JSONObject(maps.pack(id));
+                JSONArray fresh=TerrainDownload.placeNames(pack);
+                JSONArray saved=pack.getJSONArray("labels");
+                java.util.Set<String> seen=new java.util.HashSet<>();
+                for(int i=0;i<saved.length();i++) seen.add(saved.getJSONObject(i).optString("name"));
+                for(int i=0;i<fresh.length() && saved.length()<500;i++) {
+                    JSONObject label=fresh.getJSONObject(i);
+                    if(seen.add(label.getString("name"))) saved.put(label);
+                }
+                maps.updateFields(id,new JSONObject().put("labels",saved));
+                synchronized(this) { names=with(message("done","Place names saved offline."),"id",id); }
+            } catch(Exception error) {
+                synchronized(this) { names=with(message("error","Could not refresh names. Existing labels kept."),"id",id); }
+            }
+        },"Ridgeline place names").start();
+        return true;
+    }
+
     synchronized String status() {
-        return with(with(with(new JSONObject(), "poster", poster), "search", search), "download", download).toString();
+        return with(with(with(with(new JSONObject(), "names", names), "poster", poster), "search", search), "download", download).toString();
     }
 
     private static JSONObject message(String state, String detail) {

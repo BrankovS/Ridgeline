@@ -337,6 +337,14 @@ function mapJobStatus() {
     showDownloadPlaces();
   }
   if (tab === "map" && mapLayer === "plan" && JSON.stringify(previous.poster) !== JSON.stringify(mapJobsState.poster)) render();
+  const names = mapJobsState.names;
+  if (names?.id && JSON.stringify(names) !== JSON.stringify(previous.names)) {
+    if (names.state === "done") mapCache.delete(names.id);
+    if (tab === "map" && mapArea === names.id && mapLayer !== "plan") {
+      render();
+      if (previous.names?.state === "working") notify(names.message);
+    }
+  }
   const job = mapJobsState.download;
   if (job?.id && job.id !== lastDownloadedMap) {
     lastDownloadedMap = job.id;
@@ -511,6 +519,9 @@ function mapPage() {
     '<div class="map-footer">' + button("Download map", "secondary map-import", "download", "map-download-open") +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
+    (mapArea !== "faschina" && android?.refreshNames ? button(mapJobsState.names?.state === "working" && mapJobsState.names.id === mapArea ?
+      "Refreshing names…" : "Refresh place names", "secondary", "", "map-names",
+      mapJobsState.names?.state === "working" ? "disabled" : "") : "") +
     (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
     '</div>') +
     '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + planPill + trackPill +
@@ -524,7 +535,8 @@ function mapPage() {
     (hasRoute ? disclosure("legend", "Route colours & legend", "speed", mapRouteLegend(visiblePack)) : "") +
     (browsing ? "" : videoMapControls(item)) +
     (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
-      '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
+      '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") +
+      (visiblePack.geoNames ? '<span>· GeoNames CC BY 4.0</span>' : "") + '</div>'  : "") +
     '</div></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false && !(mapJobsState.download?.id === mapArea && mapJobsState.download.state === "working") ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
@@ -849,6 +861,10 @@ document.addEventListener("click", event => {
       dialog.close();
       pickSkiTrack(Number(control.dataset.id), true);
       screen.querySelector('[data-action="ski-directory"]')?.focus({ preventScroll: true });
+      break;
+    case "map-names":
+      if (android?.refreshNames(mapArea)) mapJobStatus();
+      else notify("Wait for the current map download to finish.");
       break;
     case "map-import":
       importTerrain();
