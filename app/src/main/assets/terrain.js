@@ -1,0 +1,486 @@
+"use strict";
+
+const Terrain = (() => {
+  const defaultRatio = 350 / 395;
+  const closestViewMeters = 12;
+  const earth = 40075016.686;
+  const layerOrder = ["forest", "water", "stream", "contour", "indexContour", "road", "piste", "pisteEasy", "pisteHard", "pisteExpert", "lift"];
+  const speedBands = [
+    { kmh: 0, color: "#53b86c" }, { kmh: 12, color: "#b1d348" }, { kmh: 24, color: "#ffe14a" },
+    { kmh: 34, color: "#ff963f" }, { kmh: 40, color: "#e5434f" }
+  ];
+  const routeColors = terrain => terrain
+    ? { ski: "#087fbe", lift: "#563881", other: "#687580" }
+    : { ski: "#71d4ff", lift: "#c5a6ff", other: "#a5b3cc" };
+
+  function escape(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  function mercator(lon, lat) {
+    const clamped = Math.max(-85, Math.min(85, lat));
+    return [(lon + 180) / 360, (1 - Math.asinh(Math.tan(clamped * Math.PI / 180)) / Math.PI) / 2];
+  }
+
+  function validate(pack) {
+    if (pack?.format !== "ridgeline-terrain-1" || typeof pack.name !== "string"
+      || !pack.name.trim() || pack.name.length > 120 || !Array.isArray(pack.bounds) || pack.bounds.length !== 4
+      || !pack.bounds.every(Number.isFinite) || !Number.isInteger(pack.width) || !Number.isInteger(pack.height)
+      || pack.width < 10 || pack.height < 10 || pack.width > 4096 || pack.height > 4096
+      || typeof pack.relief !== "string" || pack.relief.length > 6000000 || !/^UklGR[A-Za-z0-9+/]+=*$/.test(pack.relief)
+      || !pack.paths || !Array.isArray(pack.labels) || pack.labels.length > 500) throw new Error("Invalid terrain pack");
+    const [west, south, east, north] = pack.bounds;
+    if (west < -180 || east > 180 || south < -80 || north > 80 || west >= east || south >= north) {
+      throw new Error("Invalid terrain bounds");
+    }
+    const paths = {};
+    for (const kind of layerOrder) {
+      const geometry = pack.paths[kind];
+      if (geometry == null || geometry === "") continue;
+      if (typeof geometry !== "string" || !/^[MZ0-9,. \-]+$/.test(geometry)) throw new Error("Invalid map paths");
+      paths[kind] = geometry;
+    }
+    const labels = pack.labels.filter(label => label && ["place", "peak", "hut"].includes(label.kind)
+      && Number.isFinite(label.x) && Number.isFinite(label.y) && label.x >= 0 && label.x <= pack.width
+      && label.y >= 0 && label.y <= pack.height && typeof label.name === "string" && label.name.length <= 90);
+    return { ...pack, paths, labels, skiTracks: SkiMaps.validate(pack.skiTracks) };
+  }
+
+  function projection(pack, points) {
+    if (pack) {
+      const [west, south, east, north] = pack.bounds;
+      const [x0, y0] = mercator(west, north);
+      const [x1, y1] = mercator(east, south);
+      return {
+        locate(point) {
+          const [x, y] = mercator(point.lon, point.lat);
+          return [(x - x0) / (x1 - x0) * pack.width, (y - y0) / (y1 - y0) * pack.height];
+        },
+        meters: (x1 - x0) * earth * Math.cos((south + north) * Math.PI / 360) / pack.width
+      };
+    }
+    const origin = points[0] ?? { lat: 0, lon: 0 };
+    const [x0, y0] = mercator(origin.lon, origin.lat);
+    const scale = earth * Math.cos(origin.lat * Math.PI / 180);
+    return {
+      locate(point) {
+        const [x, y] = mercator(point.lon, point.lat);
+        return [((x - x0 + 1.5) % 1 - .5) * scale, (y - y0) * scale];
+      },
+      meters: 1
+    };
+  }
+
+  function frameFor(points, pack, ratio) {
+    const heightPadding = 1.24;
+    if (!points.length && pack) {
+      const width = Math.max(pack.width, pack.height * ratio) * 1.025;
+      return { x: (pack.width - width) / 2, y: (pack.height - width / ratio) / 2, width };
+    }
+    if (!points.length) return { x: -175, y: -175 / ratio, width: 350 };
+    let [minX, minY] = points[0];
+    let [maxX, maxY] = points[0];
+    for (const [x, y] of points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+    const width = Math.max(maxX - minX, (maxY - minY) * ratio, pack ? 180 : 120) * heightPadding;
+    return { x: (minX + maxX - width) / 2, y: (minY + maxY - width / ratio) / 2, width };
+  }
+
+  function course(points, positions, types, speedColors) {
+    if (!points.length) return "";
+    const start = positions[0], end = positions.at(-1);
+    const groups = [];
+    for (let index = 1; index < points.length; index++) {
+      const point = points[index];
+      if (point.split) continue;
+      const kind = point.mode === "ski" || point.mode === "lift" ? point.mode : "other";
+      const speed = point.speed * 3.6;
+      const band = speedBands.reduce((selected, band) => speed >= band.kmh ? band : selected, speedBands[0]);
+      const color = kind === "ski" && speedColors && Number.isFinite(point.speed) ? band.color : types[kind];
+      const current = groups.at(-1);
+      if (current?.color === color && current.kind === kind && current.end === index - 1) {
+        current.positions.push(positions[index]);
+        current.end = index;
+      } else groups.push({ kind, color, end: index, positions: [positions[index - 1], positions[index]] });
+    }
+    const strokes = groups.map(group => {
+      const list = group.positions.map(position => position.map(value => value.toFixed(2)).join(",")).join(" ");
+      return { list, color: group.color, className: ' route-' + group.kind };
+    });
+    const casing = strokes.map(stroke => '<polyline class="route-casing' + stroke.className + '" points="' + stroke.list + '"/>').join("");
+    const lines = strokes.map(stroke => '<polyline class="route-line' + stroke.className + '" points="' + stroke.list + '" stroke="' + stroke.color + '"/>').join("");
+    return casing + lines + '<g data-route-marks data-start="' + start.join(",") + '" data-end="' + end.join(",") + '"></g>';
+  }
+
+  function comparisonCourse(points, locate, kind) {
+    const commands = [];
+    let split = true;
+    for (const point of points) {
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) { split = true; continue; }
+      const [x, y] = locate(point);
+      commands.push((split || point.split ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
+      split = false;
+    }
+    const route = commands.join("");
+    return '<path class="route-casing" d="' + route + '"/><path class="route-line compare-' + kind + '" d="' + route + '"/>';
+  }
+
+  function formatScale(meters, imperial) {
+    const base = meters * (imperial ? 3.28084 : 1);
+    const size = 10 ** Math.floor(Math.log10(base));
+    const nice = ([5, 2, 1].find(value => value * size <= base) || 1) * size;
+    const label = imperial
+      ? nice >= 5280 ? (nice / 5280).toFixed(1) + " mi" : Math.round(nice) + " ft"
+      : nice >= 1000 ? (nice / 1000).toFixed(nice % 1000 ? 1 : 0) + " km" : Math.round(nice) + " m";
+    return { width: nice / base, label };
+  }
+
+  class Viewport {
+    constructor() {
+      this.camera = null;
+      this.ratio = defaultRatio;
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.pointers = new Map();
+    }
+
+    get dragging() { return this.pointers.size > 0; }
+
+    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null, ski = null) {
+      this.ski = ski;
+      const usable = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+      const projectionForMap = projection(pack, usable);
+      const allPositions = usable.map(projectionForMap.locate);
+      const fitPositions = comparison ? allPositions.concat(comparison
+        .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon)).map(projectionForMap.locate)) : allPositions;
+      const within = pack ? fitPositions.filter(([x, y]) => x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : fitPositions;
+      this.framePoints = within;
+      const fit = frameFor(within, pack, this.ratio);
+      const nextKey = key + ":" + Boolean(within.length);
+      if (this.key !== nextKey || !this.camera) {
+        this.camera = { ...fit };
+        this.needsFit = true;
+      }
+      this.key = nextKey;
+      this.fit = fit;
+      this.pack = pack;
+      this.project = projectionForMap;
+      this.hasRoute = usable.length > 0;
+      this.hasOverlay = within.length > 0;
+      this.units = projectionForMap.meters;
+      this.imperial = imperial;
+      this.markers = markers;
+      this.interactiveMarkers = interactiveMarkers;
+      this.replayPoint = null;
+      this.comparisonPoint = null;
+      const types = routeColors(pack);
+      const background = pack
+        ? '<defs><clipPath id="ridgeline-map-edge"><rect width="' + pack.width + '" height="' + pack.height + '"/></clipPath></defs>' +
+          '<g clip-path="url(#ridgeline-map-edge)"><image width="' + pack.width + '" height="' + pack.height + '" href="data:image/webp;base64,' + pack.relief + '"/>' +
+          layerOrder.map(kind => (!ski?.network.items.length || !/^(?:piste|lift)/.test(kind)) && pack.paths[kind] ? '<path class="map-' + kind + '" d="' + pack.paths[kind] + '"/>' : "").join("") +
+          (ski?.network.items.length ? SkiMaps.drawing(ski.network, ski.chosen) : "") +
+          '</g><g data-map-labels></g>' 
+        : '<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" vector-effect="non-scaling-stroke" fill="none" stroke="#33416b" stroke-width=".7"/></pattern></defs><rect x="-5000000" y="-5000000" width="10000000" height="10000000" fill="url(#grid)"/>';
+      const label = ski ? "Ski tracks and lift network" : comparison ? "Two GPS routes on the same map" : usable.length && (!pack || within.length)
+        ? "North-up GPS route with marked start and end" : pack ? "North-up ski terrain map" : "Empty route map";
+      const shape = comparison
+        ? comparisonCourse(usable, this.project.locate, "own") + comparisonCourse(comparison, this.project.locate, "guest")
+        : within.length ? course(usable, allPositions, types, speedColors) : "";
+      const note = pack && usable.length && !within.length
+        ? '<div class="map-notice">Route is outside this map. Use Track or import its area.</div>'
+        : !pack && !usable.length ? '<div class="map-notice">Record a session to see your route.</div>' : "";
+      const viewBox = this.camera.x + " " + this.camera.y + " " + this.camera.width + " " + this.camera.width / this.ratio;
+      return '<section class="map-viewport ' + (pack ? 'is-terrain' : 'is-track') + '">' +
+        '<svg class="map-drawing" viewBox="' + viewBox + '" role="img" aria-label="' + label + '">' + background +
+        '<g data-map-course>' + shape + '</g><circle class="map-replay-dot" visibility="hidden"/>' +
+        (comparison ? '<circle class="map-comparison-dot" visibility="hidden"/>' : '') + '</svg>' +
+        '<div class="map-scale"><span></span><i></i></div>' +
+        '<div class="map-compass" aria-label="North up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 14-6-3-6 3z" fill="#087db8"/><path d="m12 2 6 14-6-3z" fill="#abc7d4"/></svg><b>N</b></div>' +
+        '<div class="map-zoom"><button class="map-expand" data-action="map-fullscreen" aria-label="Fullscreen map">' + icon("expand") +
+        '</button><button data-action="map-zoom-in" aria-label="Zoom in">' + icon("plus") +
+        '</button><button data-action="map-zoom-out" aria-label="Zoom out">' + icon("minus") +
+        '</button><button data-action="map-fit" aria-label="Fit map">' + icon("fit") + '</button></div>' +
+        (usable.length > 1 ? '<button class="map-center" data-action="map-replay-center" aria-label="Center on replay marker">' + icon("gps") + '</button>' : '') +
+        note + '</section>';
+    }
+
+    bind(element, onPick, onSkiPick) {
+      this.drawing = element.querySelector(".map-drawing");
+      this.scale = element.querySelector(".map-scale");
+      this.labelView = null;
+      this.resize();
+      this.resizeObserver.observe(this.drawing);
+      const svg = this.drawing;
+      let tap = null;
+      svg.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
+        svg.setPointerCapture(event.pointerId);
+        tap = this.pointers.size ? null : {
+          id: event.pointerId, x: event.clientX, y: event.clientY, marker: event.target.closest("[data-map-trip]"), feature: event.target.closest("[data-ski-feature]")
+        };
+        this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
+      });
+      svg.addEventListener("pointermove", event => {
+        const before = this.pointers.get(event.pointerId);
+        if (!before) return;
+        if (tap?.id === event.pointerId) {
+          if (Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 6) return;
+          tap = null;
+        }
+        const bounds = svg.getBoundingClientRect();
+        const after = [event.clientX, event.clientY];
+        const other = [...this.pointers].find(([id]) => id !== event.pointerId)?.[1];
+        if (other) {
+          const distanceBefore = Math.hypot(before[0] - other[0], before[1] - other[1]);
+          const distanceAfter = Math.hypot(after[0] - other[0], after[1] - other[1]);
+          if (distanceBefore > 0 && distanceAfter > 0) {
+            this.zoom(distanceBefore / distanceAfter, (before[0] + other[0]) / 2 - bounds.left,
+              (before[1] + other[1]) / 2 - bounds.top);
+          }
+        }
+        const drag = this.camera.width / bounds.width / (other ? 2 : 1);
+        this.camera.x -= (after[0] - before[0]) * drag;
+        this.camera.y -= (after[1] - before[1]) * drag;
+        this.pointers.set(event.pointerId, after);
+        this.update();
+      });
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        svg.addEventListener(type, event => {
+          this.pointers.delete(event.pointerId);
+          if (tap?.id !== event.pointerId) return;
+          const picked = tap;
+          tap = null;
+          if (type === "pointerup" && Math.hypot(event.clientX - picked.x, event.clientY - picked.y) <= 6) {
+            if (picked.feature) onSkiPick?.(Number(picked.feature.dataset.skiFeature));
+            else onPick?.(event.clientX, event.clientY, picked.marker ? Number(picked.marker.dataset.mapTrip) : undefined);
+          }
+        });
+      }
+      svg.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const marker = event.target.closest("[data-map-trip]");
+        if (!marker) return;
+        event.preventDefault();
+        onPick?.(null, null, Number(marker.dataset.mapTrip));
+      });
+      svg.addEventListener("wheel", event => {
+        event.preventDefault();
+        const bounds = svg.getBoundingClientRect();
+        this.zoom(event.deltaY > 0 ? 1.18 : .85, event.clientX - bounds.left, event.clientY - bounds.top);
+      }, { passive: false });
+    }
+
+    routeTimeAt(points, clientX, clientY, sparse = false) {
+      if (!this.hasOverlay || !this.drawing?.isConnected) return null;
+      const screen = this.drawing.getScreenCTM();
+      if (!screen) return null;
+      const coordinate = new DOMPoint(clientX, clientY).matrixTransform(screen.inverse());
+      let distance = (21 / Math.hypot(screen.a, screen.b)) ** 2;
+      let time = null;
+      let previous = null;
+      for (const point of points) {
+        if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon) || !Number.isFinite(point.t)) {
+          previous = null;
+          continue;
+        }
+        const [x, y] = this.project.locate(point);
+        if (previous && !point.break && !point.split && point.t > previous.time && (sparse || point.t - previous.time <= 15000)) {
+          const dx = x - previous.x, dy = y - previous.y;
+          const fraction = Math.max(0, Math.min(1,
+            ((coordinate.x - previous.x) * dx + (coordinate.y - previous.y) * dy) / (dx * dx + dy * dy || 1)));
+          const error = (coordinate.x - previous.x - dx * fraction) ** 2 + (coordinate.y - previous.y - dy * fraction) ** 2;
+          if (error <= distance) {
+            distance = error;
+            time = Math.round(previous.time + fraction * (point.t - previous.time));
+          }
+        } else {
+          const error = (coordinate.x - x) ** 2 + (coordinate.y - y) ** 2;
+          if (error <= distance) { distance = error; time = point.t; }
+        }
+        previous = { x, y, time: point.t };
+      }
+      return time;
+    }
+
+    detach() {
+      this.resizeObserver.disconnect();
+      this.pointers.clear();
+      this.drawing = null;
+    }
+
+    resize() {
+      if (!this.drawing?.isConnected) return;
+      const bounds = this.drawing.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const ratio = bounds.width / bounds.height;
+      if (ratio !== this.ratio || this.needsFit) {
+        this.fit = frameFor(this.framePoints, this.pack, ratio);
+        if (this.needsFit) this.camera = { ...this.fit };
+        else this.camera.y += (this.camera.width / this.ratio - this.camera.width / ratio) / 2;
+        this.ratio = ratio;
+        this.needsFit = false;
+      }
+      this.update();
+    }
+
+    zoom(factor, x, y) {
+      if (!this.drawing) return;
+      const bounds = this.drawing.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const before = this.camera.width;
+      const max = this.pack ? Math.max(this.pack.width, this.pack.height * this.ratio) * 1.7 : Math.max(1000, this.fit.width * 4);
+      const after = Math.max(closestViewMeters / this.units, Math.min(max, before * factor));
+      this.camera.x += (before - after) * (x ?? bounds.width / 2) / bounds.width;
+      this.camera.y += (before - after) * (y ?? bounds.height / 2) / bounds.width;
+      this.camera.width = after;
+      this.update();
+    }
+
+    focusSkiTrack(track) {
+      const points = track.segments.flatMap(segment => segment.coordinates)
+        .filter(([x, y]) => x >= 0 && y >= 0 && x <= this.pack.width && y <= this.pack.height);
+      if (!points.length) return;
+      this.camera = frameFor(points, this.pack, this.ratio);
+      this.update();
+    }
+
+    reset() {
+      this.camera = { ...this.fit };
+      this.update();
+    }
+
+    update() {
+      const { x, y, width } = this.camera;
+      const height = width / this.ratio;
+      const viewBox = [x, y, width, height].join(" ");
+      this.drawing.setAttribute("viewBox", viewBox);
+      const scaleAtTarget = width * .235 * this.units;
+      const scale = formatScale(scaleAtTarget, this.imperial);
+      this.scale.querySelector("span").textContent = scale.label;
+      this.scale.style.width = (scale.width * 23.5) + "%";
+      const labels = this.drawing.querySelector("[data-map-labels]");
+      if (labels && this.labelView !== viewBox) {
+        const boxes = [];
+        const symbols = this.drawing.querySelector("[data-ski-decorations]");
+        if (symbols) symbols.innerHTML = SkiMaps.decorations(this.ski.network, x, y, width, height, this.ski.chosen, boxes);
+        labels.innerHTML = this.labels(width, height, boxes);
+        this.labelView = viewBox;
+      }
+      const marks = this.drawing.querySelector("[data-route-marks]");
+      if (marks) {
+        const [sx, sy] = marks.dataset.start.split(",").map(Number);
+        const [ex, ey] = marks.dataset.end.split(",").map(Number);
+        const r = width / 75;
+        const locations = [];
+        const numbered = this.markers.map(marker => {
+          const [mx, my] = this.project.locate(marker.point);
+          if (!Number.isFinite(mx) || !Number.isFinite(my) || mx < x || mx > x + width || my < y || my > y + height) return "";
+          const caption = marker.kind === "label";
+          const half = caption ? r * Math.max(2.1, marker.label.length * .46) : r * (marker.kind === "lift" ? 2.4 : 1.65);
+          const positions = caption ? [[0, 0], [0, -3.2], [0, 3.2], [-3.6, 0], [3.6, 0]] : [[0, 0]];
+          const placement = positions.find(([dx, dy]) => {
+            const cx = mx + dx * r, cy = my + dy * r;
+            const box = [cx - half - r * .38, cy - r * 1.55, cx + half + r * .38, cy + r * 1.55];
+            if (caption && (box[0] < x || box[1] < y || box[2] > x + width || box[3] > y + height)) return false;
+            if (locations.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) return false;
+            locations.push(box);
+            return true;
+          });
+          if (!placement) return "";
+          const attrs = !caption && this.interactiveMarkers
+            ? ' role="button" tabindex="0" aria-label="' + escape(marker.name) + '" data-map-trip="' + marker.index + '"' : "";
+          const path = marker.kind === "lift"
+            ? '<rect x="' + (mx - half) + '" y="' + (my - r * 1.55) + '" width="' + (half * 2) + '" height="' + (r * 3.1) +
+              '" rx="' + (r * .7) + '"/><path class="map-lift-glyph" d="M1 3l10-2M6 2v3M4 5v5h6M5 8h4l1 3" transform="translate(' +
+              (mx - 1.95 * r) + ' ' + (my - 1.03 * r) + ') scale(' + r / 5.8 + ')"/>' : caption ? "" :
+              '<circle cx="' + mx + '" cy="' + my + '" r="' + (r * 1.55) + '"/>';
+          const textX = mx + r * (marker.kind === "lift" ? .78 : placement[0]);
+          const textY = my + r * placement[1];
+          const displaced = caption && (placement[0] || placement[1]);
+          const leader = displaced ? '<line class="map-label-leader" x1="' + mx + '" y1="' + my +
+            '" x2="' + textX + '" y2="' + textY + '"/>' : "";
+          return '<g class="map-marker ' + marker.kind + '"' + attrs + '>' + path + leader + '<text x="' + textX +
+            '" y="' + textY + '" font-size="' + (r * (caption ? 1.55 : 1.85)) +
+            '" dominant-baseline="central" text-anchor="middle" stroke-width="' + (r * .62) + '">' + escape(marker.label) + '</text></g>';
+        }).join("");
+        marks.innerHTML = '<circle class="map-start" cx="' + sx + '" cy="' + sy + '" r="' + r + '"/>' +
+          '<circle class="map-end" cx="' + ex + '" cy="' + ey + '" r="' + r + '"/>' + numbered;
+      }
+      this.showReplay(this.replayPoint, this.comparisonPoint);
+    }
+
+    setMarkers(markers) {
+      this.markers = markers;
+      if (this.drawing?.isConnected) this.update();
+    }
+
+    centerReplay() {
+      const point = this.replayPoint ?? this.comparisonPoint;
+      if (!point || !this.hasOverlay) return;
+      const [x, y] = this.project.locate(point);
+      this.camera.x = x - this.camera.width / 2;
+      this.camera.y = y - this.camera.width / (2 * this.ratio);
+      this.update();
+    }
+
+    showReplay(point, comparison = null) {
+      this.replayPoint = point;
+      this.comparisonPoint = comparison;
+      this.placeMarker(".map-replay-dot", point, 51);
+      this.placeMarker(".map-comparison-dot", comparison, 65);
+    }
+
+    placeMarker(selector, point, size) {
+      const dot = this.drawing?.querySelector(selector);
+      if (!dot) return;
+      dot.setAttribute("visibility", point && this.hasOverlay ? "visible" : "hidden");
+      if (point && this.hasOverlay) {
+        const [x, y] = this.project.locate(point);
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", y);
+        dot.setAttribute("r", this.camera.width / size);
+      }
+    }
+
+    labels(width, height, boxes = []) {
+      const { x, y } = this.camera;
+      const unit = width / 350;
+      const locations = this.pack.labels.filter(label => label.x > x + 24 * unit && label.y > y + 23 * unit
+        && label.x < x + width - 24 * unit && label.y < y + height - 23 * unit);
+      const priority = item => item.major ? 0 : item.kind === "peak" && item.height ? 1 :
+        item.kind === "place" ? 2 : 3;
+      const center = item => Math.hypot(item.x-x-width/2,item.y-y-height/2);
+      locations.sort((a,b) => priority(a)-priority(b) ||
+        (a.kind==="peak" && b.kind==="peak" ? Number(b.height)-Number(a.height) : 0) || center(a)-center(b));
+      // Leave space for the compass, zoom buttons and scale bar.
+      boxes.push([x+width-55*unit,y,x+width,y+195*unit],[x,y+height-40*unit,x+100*unit,y+height]);
+      const visible = [];
+      for (const item of locations) {
+        const size = (item.major ? 13 : item.kind === "place" ? 11 : 10) * unit;
+        const glyph = item.kind === "peak" ? "▲" : item.kind === "hut" ? "▪" : "•";
+        const elevation = typeof item.height === "string" && /^[0-9., ]{1,10}$/.test(item.height) ? " " + (this.imperial && Number.isFinite(+item.height) ? Math.round(+item.height*3.28084)+" ft" : item.height+" m") : "";
+        const name = item.name.length > 32 ? item.name.slice(0, 31) + "…" : item.name;
+        const caption = glyph + " " + name + elevation;
+        const radius = Math.max(19 * unit, caption.length * size * .33);
+        const labelX = Math.min(x + width - radius - 7 * unit, Math.max(x + radius + 7 * unit, item.x));
+        const baseline = [item.y,item.y-size*1.35,item.y+size*1.35].find(by => {
+          const box = [labelX-radius,by-size*1.15,labelX+radius,by+size*.5];
+          if (boxes.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) return false;
+          boxes.push(box);
+          return true;
+        });
+        if (baseline == null) continue;
+        visible.push('<text class="map-label map-label-' + item.kind + '" text-anchor="middle" x="' + labelX + '" y="' + baseline +
+          '" font-size="' + size + '" stroke-width="' + 2.4 * unit + '">' + escape(caption) + '</text>');
+      }
+      return visible.join("");
+    }
+  }
+
+  return { Viewport, validate, escape, speedBands, routeColors, projection };
+})();

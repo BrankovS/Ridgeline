@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'app.ridgeline.ski'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'app.ridgeline.ski'
+        minSdk 26
+        targetSdk 35
+        versionCode 26
+        versionName "1.25"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    def updateKey = System.getenv('RIDGELINE_KEYSTORE')
+    if (updateKey) {
+        signingConfigs {
+            updates {
+                storeFile file(updateKey)
+                storePassword System.getenv('RIDGELINE_STORE_PASSWORD')
+                keyAlias System.getenv('RIDGELINE_KEY_ALIAS')
+                keyPassword System.getenv('RIDGELINE_KEY_PASSWORD')
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.updates
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-transformer:1.6.1'
+    implementation 'androidx.core:core:1.8.0'
+}
