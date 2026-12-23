@@ -51,6 +51,8 @@ function applyDisplay() {
   for (const [key, choices] of Object.entries(displayOptions)) {
     if (!Object.hasOwn(choices, settings[key])) settings[key] = defaults[key];
   }
+  const summary=document.getElementById("summary-display");
+  if(summary) summary.textContent=appearanceSummary();
   document.documentElement.dataset.theme = settings.theme;
   document.documentElement.dataset.motion = settings.animations ? "on" : "off";
   document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
@@ -69,7 +71,7 @@ function scenicRidge(){
 }
 
 function appearance(){
-  return '<section class="surface display-settings"><h3>Appearance</h3>'+
+  return '<section class="surface display-settings"><h3>Colour theme</h3>'+
     '<div class="theme-gallery" role="group" aria-label="Colour theme">'+Object.entries(displayOptions.theme).map(([id,name])=>
       '<button class="theme-sample" data-action="pick-theme" data-theme="'+id+'" aria-pressed="'+(settings.theme===id)+'">'+scenicRidge()+
       '<span>'+name+'</span></button>').join("")+'</div>'+
@@ -578,18 +580,36 @@ function mapPage() {
       ? '<p class="map-job-status">No piste details in this pack. Download the area again for mapped numbers and connectors.</p>' : "") +
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "");
 }
+function appearanceSummary() {
+  return displayOptions.theme[settings.theme]+" · "+settings.scale+"% · Animations "+(settings.animations?"on":"off");
+}
+
 function settingsPage() {
-  return pageIntro("Settings", "Display and tracking preferences") +
-    appearance() +
-    (android?.mountainWeather ? '<label class="setting"><div><h3>Weather history</h3><p>Automatically look up saved and new sessions. Open-Meteo receives the date and one location rounded to 0.01°. Results stay available offline.</p></div><input id="weather" type="checkbox"'+(settings.weather?' checked':'')+'></label>' : '') + '</section>' +
-    '<div class="surface"><label class="setting"><div><h3>Units</h3><p>Speed, distance, and elevation</p></div><select id="units"><option value="metric"' + (settings.imperial ? "" : " selected") + '>Metric</option><option value="imperial"' + (settings.imperial ? " selected" : "") + '>Imperial</option></select></label>' +
-    '<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div><input id="auto" type="checkbox"' + (settings.auto ? " checked" : "") + '></label></div>' +
-    (android?.backup ? '<div class="surface"><h3>Backup & restore</h3><p>Save sessions and settings to a ZIP file, or merge a backup into this device.</p><div class="support review-links">' +
-      button("Export backup", "secondary", "download", "backup-export") +
-      button("Import backup", "secondary", "", "backup-import") + '</div></div>' : "") +
-    (android ? '<div class="surface"><h3>Background recording</h3><p>Start a session before locking your screen or switching apps. If your phone interrupts recording, review its battery settings for Ridgeline.</p><div class="support">' + button("Battery settings", "secondary", "settings", "battery") + '</div></div>' : "") +
-    '<div class="surface"><h3>Free and offline</h3><p>All features are included. Your recordings are stored on this device. Weather lookups and GPX sharing are optional.</p></div>' +
-    '<div class="surface"><h3>Sample dashboard</h3><p>Explore a sample ski day. Sample sessions are excluded from lifetime stats.</p><div class="support">' + button(demo ? "Hide sample" : "Show sample", "secondary", "mountain", "demo", android && active.status !== "idle" ? "disabled" : "") + '</div></div>';
+  const section=(id,title,glyph,summary,body)=>disclosure("pref-"+id,
+    title+'<small id="summary-'+id+'">'+summary+'</small>',glyph,body);
+  const units='<label class="setting"><div><h3>Units</h3><p>Speed, distance and elevation</p></div>'+
+    '<select id="units"><option value="metric"'+(!settings.imperial?" selected":"")+'>Metric</option>'+
+    '<option value="imperial"'+(settings.imperial?" selected":"")+'>Imperial</option></select></label>';
+  const tracking='<label class="setting"><div><h3>Automatic lift pause</h3><p>Keep logging the route while uphill travel is excluded from downhill stats.</p></div>'+
+    '<input id="auto" type="checkbox"'+(settings.auto?" checked":"")+'></label>'+
+    (android?'<div class="setting"><div><h3>Background recording</h3><p>Start a session before locking your screen or switching apps. If recording stops, check battery settings for Ridgeline.</p>'+
+      '<div class="support">'+button("Battery settings","secondary","settings","battery")+'</div></div></div>':"");
+  const privacy=(android?.mountainWeather?'<label class="setting"><div><h3>Weather history</h3><p>Automatically look up saved and new sessions. Open-Meteo receives the date and one location rounded to 0.01°. Results stay available offline.</p></div>'+
+    '<input id="weather" type="checkbox"'+(settings.weather?" checked":"")+'></label>':"")+
+    '<div class="setting"><div><h3>Free and offline</h3><p>All features are included. Your recordings are stored on this device. Weather lookups and GPX sharing are optional.</p></div></div>';
+  return pageIntro("Settings","Choose a section to change your preferences.")+'<div class="preferences">'+
+    section("display","Appearance","mountain",appearanceSummary(),appearance()+'</section>')+
+    section("tracking","Tracking & units","gps",(settings.imperial?"Imperial":"Metric")+" · Lift pause "+(settings.auto?"on":"off"),
+      '<div class="surface">'+units+tracking+'</div>')+
+    section("privacy","Weather & privacy","snow",android?.mountainWeather?"Weather history "+(settings.weather?"on":"off"):"Offline storage",
+      '<div class="surface">'+privacy+'</div>')+
+    (android?.backup?section("backup","Backup & restore","download","Import or export a ZIP file",
+      '<div class="surface"><p>Save sessions and settings to a ZIP file, or merge a backup into this device.</p><div class="support review-links">'+
+      button("Export backup","secondary","download","backup-export")+button("Import backup","secondary","","backup-import")+'</div></div>'):"")+
+    section("sample","Sample dashboard","play",demo?"Sample enabled":"Explore a recorded ski day",
+      '<div class="surface"><p>Sample sessions are excluded from lifetime stats.</p><div class="support">'+
+      button(demo?"Hide sample":"Show sample","secondary","mountain","demo",android&&active.status!=="idle"?"disabled":"")+'</div></div>')+
+    '</div>';
 }
 
 function updateFullscreenButton() {
@@ -840,7 +860,10 @@ document.addEventListener("change", event => {
   }
   else return;
   saveSettings();
-  render();
+  if(tab==="settings") {
+    document.getElementById("summary-tracking").textContent=(settings.imperial?"Imperial":"Metric")+" · Lift pause "+(settings.auto?"on":"off");
+    if(event.target.id==="weather") document.getElementById("summary-privacy").textContent="Weather history "+(settings.weather?"on":"off");
+  } else render();
 });
 document.addEventListener("submit", event => {
   if (event.target.id !== "map-search") return;

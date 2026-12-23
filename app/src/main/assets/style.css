@@ -952,3 +952,12 @@ dialog[open] {border-color:var(--edge)}
 .topbar .scenic-ridge {width:min(72%,320px);height:auto;bottom:-4px;aspect-ratio:320/92}
 .theme-sample svg {height:auto;aspect-ratio:320/105}
 .theme-sample {padding-bottom:10px}
+
+.preferences .fold {box-shadow:inset 0 0 0 1px var(--edge)}
+.preferences .fold-toggle {padding:15px;gap:12px;font-size:calc(15px * var(--scale))}
+.preferences .fold-toggle>svg:first-child {box-sizing:content-box;padding:10px;border-radius:12px;background:var(--selected)}
+.preferences .fold-toggle small {display:block;margin-top:4px;color:var(--muted);font-size:calc(12px * var(--scale));font-weight:450;line-height:1.4}
+.preferences .fold-toggle[aria-expanded=true] {color:var(--ice)}
+.preferences .fold-body>.surface {margin:0;padding:14px 3px 4px;border-radius:0;border-top:1px solid var(--edge);box-shadow:none}
+.preferences .fold-body {padding:0 15px 14px}
+.preferences .support button {min-width:0}
