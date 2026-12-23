@@ -1002,3 +1002,37 @@ dialog .review-heading h2{margin:0}
 .review-chart-meta [data-chart-time]{grid-column:1/-1;min-height:2.8em;white-space:normal;overflow-wrap:anywhere}
 .replay-heading [data-replay-clock]{white-space:normal;line-height:1.45;font-variant-numeric:tabular-nums}
 .studio button,.holiday-actions button{min-height:46px}
+
+/* Keep the newer actions on the same rhythm as the disclosure rows. */
+.history-link[data-action="studio"] { margin-top:9px }
+.history-link[data-action="personal"] { margin-bottom:9px }
+#queue, #rides { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+#queue:empty { display:none }
+#queue > p:empty { display:none }
+#queue > p { margin:0 }
+[data-race] { width:100%; margin-top:8px }
+.tile-edit .review-links, .studio > .review-links, .dashboard-review,
+.replay-scrub + .review-links {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.tile-edit .review-links { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.tile-edit [data-op], .studio > .review-links > *, .dashboard-review > button,
+.replay-scrub + .review-links > button {
+  min-width:0;
+  min-height:46px;
+  padding-inline:5px;
+  overflow-wrap:anywhere;
+}
+.tile-edit [data-op="0"], .tile-edit [data-op="1"] { font-size:19px }
+.studio > .review-links > :only-child, .dashboard-review > button:last-child:nth-child(odd) { grid-column:1/-1 }
+.studio > .review-links:has(#plus) { grid-template-columns:minmax(0,1fr) auto }
+#plus { padding-inline:12px }
+.replay-scrub + .review-links { margin-block:4px 12px }
+.replay-scrub + .review-links:has([data-ms]) { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px }
+.replay-scrub + .review-links [data-ms] { padding-inline:1px; white-space:nowrap; font-variant-numeric:tabular-nums }
+.tile-edit { container-type:inline-size }
+@container (max-width:280px) {
+  .tile-edit .review-links { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
