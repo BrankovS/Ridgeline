@@ -15,7 +15,7 @@ final class Personal {
             if(Math.abs(x)>180||Math.abs(y)>90||t<=last)throw new JSONException("Invalid fix");
             if(i>0 && (p.optBoolean("break")||t-last>15000))tracker.segment();
             else if(i>0)legs++;
-            tracker.accept(new Tracker.Fix(y,x,alt,5,p.optDouble("speed"),t,t,alt,p.optDouble("g")));
+            tracker.accept(new Tracker.Fix(y,x,alt,1,p.optDouble("speed"),t,t,alt,p.optDouble("g")));
             last=t;
         }
         tracker.flush();

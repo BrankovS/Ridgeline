@@ -17,6 +17,9 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths"/>
         </provider>
+        <activity android:name=".QuickWidget$Setup" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter></activity>
+        <activity android:name=".QuickWidget$Stop" android:exported="false" android:theme="@android:style/Theme.Material.Dialog.NoActionBar"/>
+        <receiver android:name=".QuickWidget" android:exported="false" android:label="Ridgeline Quick"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget"/></receiver>
         <activity android:name=".SkiWidgets$StartActivity" android:exported="false"/>
         <receiver android:name=".SkiWidgets$Track" android:exported="false" android:label="Ridgeline Track Control">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>

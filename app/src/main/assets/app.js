@@ -298,7 +298,7 @@ function statsPage() {
     tile("Recorded time", timeLabel(sum("elapsed"))) +
     tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
     '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>') +
-    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Ski passport", "secondary history-link", "map", "passport") + button("Resorts, pistes & lifts", "secondary history-link", "map", "piste-history") +
+    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Season map","secondary history-link","map","season-film") + button("Ski passport", "secondary history-link", "map", "passport") + button("Resorts, pistes & lifts", "secondary history-link", "map", "piste-history") +
     '</div><div id="records" hidden>' + personalRecords() + '</div>';
 }
 function openSession(entry) {
@@ -892,6 +892,8 @@ document.addEventListener("click", event => {
   }
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if(action==="verify-lifts")return verifyLifts(current);
+  if(action==="season-film")return seasonFilm();
   if(action==="personal")return personalPick(selected);
   if(action==="undo-import"){
     if(confirm("Restore the complete pre-merge session? Later edits will be lost.")&&android.personal(selected.id,JSON.stringify(selected.imports),"","","")){

@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_glacier" android:gravity="center" android:orientation="vertical" android:padding="3dp">
+ <TextView android:id="@+id/quick_first" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:text="Start" android:textColor="#ffffff" android:textStyle="bold" android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="21sp"/>
+ <TextView android:id="@+id/quick_second" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" android:textColor="#93ebea" android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="18sp"/>
+</LinearLayout>

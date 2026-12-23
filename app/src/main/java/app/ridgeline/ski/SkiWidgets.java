@@ -38,6 +38,8 @@ public final class SkiWidgets {
 
     static void refresh(Context context, boolean historyChanged) {
         if (historyChanged) history = null;
+        if(historyChanged)QuickWidget.saved=null;
+        QuickWidget.refreshAll(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         var track = new ComponentName(context, Track.class);
         var season = new ComponentName(context, Season.class);
@@ -113,7 +115,7 @@ public final class SkiWidgets {
         views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, track ? 41 : 42, open, flags));
         views.setTextViewText(R.id.widget_action, !track ? "View stats  ›" : recording ? "Stop & save" : "Start");
         PendingIntent action = !track ? PendingIntent.getActivity(context, 42, open, flags)
-            : recording ? PendingIntent.getService(context, 43, new Intent(context, TrackingService.class).setAction("save"), flags)
+            : recording ? PendingIntent.getActivity(context, 43, new Intent(context, QuickWidget.Stop.class), flags)
             : PendingIntent.getActivity(context, 44, new Intent(context, StartActivity.class), flags);
         views.setOnClickPendingIntent(R.id.widget_action, action);
         return views;

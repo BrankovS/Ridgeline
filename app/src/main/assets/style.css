@@ -987,9 +987,9 @@ dialog:has(.holiday-view) .review-heading button {display:grid;place-items:cente
 .holiday-more .fold-toggle {padding:15px 3px}
 .holiday-more .fold-body,.holiday-more .personal-records {margin:0;padding:0;border:none;box-shadow:none}
 .holiday-more .personal-records>h3:first-child {display:none}
-.deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.deck{display:grid;grid-auto-flow:dense;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .deck section,.tile-edit{background:var(--panel-raised);border-radius:16px;padding:12px;color:var(--muted);font-size:calc(12px * var(--scale));overflow-wrap:anywhere}
-.deck section:last-child:nth-child(odd),.deck .wide{grid-column:1/-1}
+.deck .wide{grid-column:1/-1}
 .deck b{display:block;color:var(--text);font-size:min(5.3vw,calc(22px * var(--scale)));margin:6px 0}
 .deck svg{display:block;width:min(100%,230px);height:auto;margin:auto}
 .deck section:has(svg){text-align:center}

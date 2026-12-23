@@ -42,22 +42,24 @@ async function repeatedRuns(item) {
       if(!group) continue;
       const turns=turnsForRun(points,run);
       const radius=turns.length?turns.reduce((sum,t)=>sum+t.radius,0)/turns.length:null;
-      group.rows.push({id:entry.id,number:run.number,start:points[run.from].t,
+      group.rows.push({path:points.slice(run.from,run.to+1),id:entry.id,number:run.number,start:points[run.from].t,
         seconds:(points[run.to].t-points[run.from].t)/1000,speed:run.speed,turns:turns.length,radius});
     }
   }
   const matches=groups.filter(g=>g.rows.length>1);
   list.innerHTML=(matches.length?'':'<h3>No matching descents yet</h3>')+
     '<p>Matches follow a similar GPS line for at least 100 m without recording gaps. Times include stops. Turn counts and average radii are GPS estimates.</p>'+
-    matches.map(({run,rows})=>{
+    matches.map(({run,rows},index)=>{
       rows.sort((a,b)=>a.seconds-b.seconds);
-      return '<section class="surface"><h3>Route of run '+run.number+'</h3>'+rows.map(r=>
+      return '<section class="surface"><h3>Route of run '+run.number+'</h3><button class="primary" data-race="'+index+'">Ghost racing</button>'+rows.map(r=>
         button('<span>'+formatDate(r.start)+' · Run '+r.number+(r.id===item.id?' · This session':'')+
           '</span><strong>'+timeLabel(r.seconds)+' · '+(r.seconds===rows[0].seconds?'Personal best':'+'+(r.seconds-rows[0].seconds).toFixed(1)+' s')+
           '</strong><span>Peak '+measured(r.speed,"speed")+' · '+(r.turns?r.turns+' turns · '+measured(r.radius,"height")+' radius':'Turn data unavailable')+'</span>',
           'secondary repeat-row','','record-open','data-id="'+Terrain.escape(r.id)+'" data-run="'+r.number+'"')).join("")+'</section>';
     }).join("");
+  list.querySelectorAll("[data-race]").forEach(b=>b.onclick=()=>ghost(matches[+b.dataset.race]));
 }
+
 function editSection(item) {
   const {points}=RouteReview.route(item);
   if(points.length<2) return notify("No editable route.");

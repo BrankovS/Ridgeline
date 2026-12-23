@@ -2,7 +2,7 @@
 const layoutKey="ridge-layouts";
 const styles40=["Minimal","Advanced","Classic"];
 function presets(i){
-  return (i===2?[7,1,2,3,4,6]:[0,1,2,3,4,5,6]).map(k=>[k,i===1,k===7]);
+  return (i===2?[7,1,2,3,4,5,6]:[0,1,2,3,4,5,6]).map(k=>[k,i===1,k===7]);
 }
 function deck(item){
  const m=(n,k)=>value(n,k)+" "+unit(k),h=n=>m(n,"height"),d=n=>m(n,"distance"),s=n=>m(n,"speed");
@@ -201,6 +201,114 @@ function personalPick(target){
 function sessionLinks(item){
  const trips=readLocal(tripKey,[]);
  return '<div class="review-links dashboard-review">'+button("Add GPX data","secondary","download","personal")+
- (item.priorSession?button("Undo merge","secondary","","undo-import"):"")+
+ (android?.correctSection?button("Check lifts","secondary","lift","verify-lifts"):"")+(item.priorSession?button("Undo merge","secondary","","undo-import"):"")+
  trips.map((t,i)=>t.ids.includes(item.id)?button(Terrain.escape(t.name),"secondary","sessions","holiday-return",'data-id="'+i+'"'):"").join("")+'</div>';
+}
+
+async function verifyLifts(item){
+ reviewDialog("Check lifts",'<div id="rides">Checking offline maps…</div>');
+ const box=dialog.querySelector("#rides"),{points}=RouteReview.route(item);
+ const maps=(await installedPacks(points)).filter(Boolean).map(p=>pisteMatcher(p,false,true));
+ if(!box.isConnected)return;
+ box.textContent=maps.length?"No additional sustained climbs matched.":"Download the resort under Map first.";
+ let found=0;
+ for(const map of maps){
+ let a=0,track=null;
+ for(let i=1;i<=points.length;i++){
+ const p=points[i],last=points[i-1];
+ const next=p&&!p.split&&validFix(last)&&validFix(p)&&p.d>last.d?map.match(last,p).track:null;
+ if(track&&next===track)continue;
+ if(track&&i-a>=6){
+ const start=points[a],gain=last.alt-start.alt,length=last.d-start.d,seconds=(last.t-start.t)/1000;
+ if(Number.isFinite(start.alt)&&Number.isFinite(last.alt)&&gain>=7&&length>=40&&seconds>=12&&length/seconds<=8&&length/seconds>=.8&&gain/length>=.045){
+ const legs=points.slice(a+1,i);
+ if(legs.filter(q=>q.mode==="lift").length<legs.length*.8&&legs.every((q,k)=>!k||q.alt>=legs[k-1].alt-3)){
+ if(!found++)box.textContent="";
+ const b=document.createElement("button");b.className="secondary history-link";
+ b.textContent="Review "+SkiMaps.describe(track)+" · "+RouteReview.clock(start.t)+" · +"+measured(gain,"height")+" · "+timeLabel(seconds);
+ b.onclick=()=>{
+ if(!confirm("Mark this climb as a lift? Undo from Session editor."))return;
+ if(!android.correctSection(item.id,"lift",start.t,last.t))return notify("Could not save this section");
+ dialog.close();loadHistory();mapSource=null;navigate("sessions",openSession(history.find(h=>h.id===item.id)))
+ };
+ box.append(b)
+ }
+ }
+ }
+ a=i-1;track=next;
+ }
+ }
+}
+function filmControls(box,duration,paint){
+ box.insertAdjacentHTML("beforeend",'<div class="studio"><input type="range" min="0" step="any" value="0" aria-label="Playback position"><button class="primary">Play</button></div>');
+ const slider=box.querySelector("input"),b=box.querySelector("button");
+ slider.max=duration;let timer;
+ const stop=()=>{clearInterval(timer);timer=null;b.textContent="Play"};
+ slider.oninput=()=>paint(+slider.value);
+ b.onclick=()=>{
+ if(timer)return stop();
+ if(+slider.value>=duration)slider.value=0;
+ b.textContent="Pause";
+ timer=setInterval(()=>{
+ if(!dialog.open||!box.isConnected)return stop();
+ slider.value=+slider.value+duration/220;slider.oninput();
+ if(+slider.value>=duration)stop()
+ },75)
+ };
+ paint(0)
+}
+function ghost(group){
+ reviewDialog("Ghost racing",'<div class="studio"><select aria-label="Run A"></select><select aria-label="Run B"></select><div id="race"></div></div>');
+ const selectors=[...dialog.querySelectorAll("select")],box=dialog.querySelector("#race");
+ function draw(){
+ const paths=selectors.map(s=>group.rows[s.selectedIndex].path);
+ if(paths[0]===paths[1]){box.textContent="Select two different runs.";return}
+ box.innerHTML=routeSketch(paths)+'<p id="split"></p>';
+ const lines=box.querySelectorAll("path");
+ const dots=paths.map((_,i)=>{
+ const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");
+ dot.setAttribute("r",i?4:6);dot.setAttribute("fill",i?"var(--ice)":"#ffac50");lines[i].setAttribute("stroke",dot.getAttribute("fill"));lines[i].after(dot);return dot});
+ const duration=Math.max(...paths.map(p=>p.at(-1).t-p[0].t));
+ const holder=document.createElement("div");box.append(holder);
+ filmControls(holder,duration,t=>{
+ let fraction=0,delta=0;
+ const readings=paths.map((p,i)=>{
+ const point=RouteReview.at(p,Math.min(p[0].t+t,p.at(-1).t)),len=p.at(-1).d-p[0].d;
+ const f=(point.d-p[0].d)/len;
+ const pos=lines[i].getPointAtLength(f*lines[i].getTotalLength());
+ dots[i].setAttribute("cx",pos.x);dots[i].setAttribute("cy",pos.y);
+ if(!i)fraction=f;
+ const d=p[0].d+fraction*len;
+ let k=1;while(k<p.length-1&&p[k].d<d)k++;
+ const l=p[k-1],r=p[k];
+ delta+=(i?-1:1)*(l.t-p[0].t+(r.t-l.t)*(d-l.d)/(r.d-l.d||1));
+ return (i?"B · ":"A · ")+measured(point.speed,"speed")+" · "+Math.round(f*100)+"%"
+ });
+ box.querySelector("#split").innerHTML=readings.join("<br>")+"<br>"+timeLabel(t/1000)+" · A "+(delta>0?"+":"")+(delta/1000).toFixed(1)+" s at "+Math.round(fraction*100)+"% distance"
+ })
+ }
+ selectors.forEach((s,i)=>{group.rows.forEach(r=>s.add(new Option((i?"B · ":"A · ")+formatDate(r.start)+" · Run "+r.number+" · "+timeLabel(r.seconds))));s.selectedIndex=i;s.onchange=draw});draw()
+}
+async function seasonFilm(){
+ const entries=history.filter(h=>!h.sample).sort((a,b)=>a.start-b.start);
+ reviewDialog("Season map",'<div class="studio"><select aria-label="Season"></select><div id="film"></div></div>');
+ const select=dialog.querySelector("select"),film=dialog.querySelector("#film");
+ for(const n of [...new Set(entries.map(h=>season(h.start)))].reverse())select.add(new Option(n,n));
+ if(!entries.length){film.textContent="Save a session to play your season.";return}
+ select.onchange=async()=>{
+ const box=document.createElement("div");film.replaceChildren(box);box.textContent="Reading routes…";
+ const days=entries.filter(h=>season(h.start)===select.value),paths=[];
+ for(const h of days){
+ await waitFrame();if(!box.isConnected||!dialog.open)return;
+ const path=openSession(h).path.filter(validFix);paths.push(path.filter((p,i)=>i%Math.ceil(path.length/800)===0||p.break||i===path.length-1))
+ }
+ box.innerHTML=routeSketch(paths)+'<p></p>';
+ const lines=box.querySelectorAll("path");
+ lines.forEach(l=>{l.setAttribute("pathLength","1");l.style.strokeDasharray="1";l.style.stroke="var(--ice)"});
+ filmControls(box,days.length,t=>{
+ lines.forEach((l,i)=>l.style.strokeDashoffset=Math.min(1,Math.max(0,1+i-t)));
+ const done=days.slice(0,Math.floor(t)),sum=k=>done.reduce((a,h)=>a+h[k],0);
+ box.querySelector("p").textContent=formatDate(days[Math.min(days.length-1,Math.floor(t))].start)+" · "+done.length+" sessions · "+measured(sum("ski"),"distance")+" · "+measured(sum("descent"),"height")+" down"
+ })
+ };select.onchange()
 }
