@@ -3,15 +3,15 @@
 const skiSeconds = item => item.movingSkiTime ?? item.skiTime ?? 0;
 const recordCache = new WeakMap();
 
-function personalRecords() {
-  let records = recordCache.get(history);
+function recordsFor(entries) {
+  let records = recordCache.get(entries);
   if (!records) {
     const best = {};
     const days = new Map();
     const update = (key, amount, item, trip) => {
       if (Number.isFinite(amount) && amount > (best[key]?.amount ?? 0)) best[key] = { amount, item, trip };
     };
-    for (const entry of history.filter(item => !item.sample)) {
+    for (const entry of entries.filter(item => !item.sample)) {
       const item = openSession(entry);
       if (!item) continue;
       update("speed", item.maxSpeed, item);
@@ -32,8 +32,13 @@ function personalRecords() {
       update("runs", day.runs, day.item);
     }
     records = best;
-    recordCache.set(history, records);
+    recordCache.set(entries, records);
   }
+  return records;
+}
+
+function personalRecords() {
+  const records = recordsFor(history);
   const specs = [
     ["speed", "Fastest speed", v => measured(v, "speed")],
     ["slope", "Steepest pitch", v => Math.round(v) + "°"],
@@ -51,16 +56,30 @@ function personalRecords() {
       "secondary record-entry", "", "record-open", 'data-id="' + Terrain.escape(item.id) +
       '" data-run="' + (trip?.number ?? "") + '"');
   }).join("");
-  const milestones = [
-    ["50 km/h club", records.speed, 50 / 3.6], ["30° pitch", records.slope, 30],
-    ["500 m vertical in one run", records.vertical, 500], ["5 km single run", records.distance, 5000],
-    ["10 runs in a day", records.runs, 10]
-  ].filter(([, record, threshold]) => record?.amount >= threshold);
   return '<section class="surface personal-records"><h3>Personal Records</h3>' +
     (entries || '<p>Save a session to see your personal records.</p>') +
-    (milestones.length ? '<h3>Milestone badges</h3><div class="record-badges">' +
-      milestones.map(([label, record]) => button(label, "secondary", "", "record-open", 'data-id="' +
-        Terrain.escape(record.item.id) + '" data-run="' + (record.trip?.number ?? "") + '"')).join("") + '</div>' : "") + '</section>';
+    milestoneBadges(records, "Milestone badges") + '</section>';
+}
+
+function milestoneBadges(records, heading) {
+  const milestones = [
+    ["Speed club", "speed", "speed", 50 / 3.6, "speed", "#88dfff"],
+    ["Steep terrain", "slope", "slope", 30, "slope", "#f7bd83"],
+    ["Big drop", "vertical", "mountain", 500, "height", "#bcb0ff"],
+    ["Long descent", "distance", "distance", 5000, "distance", "#78e4bc"],
+    ["Double digits", "runs", "runs", 10, null, "#ffadc9"]
+  ];
+  const badges = milestones.map(([title, key, glyph, threshold, measure, tint]) => {
+    const record = records[key];
+    if (!record || record.amount < threshold) return "";
+    const target = key === "runs" ? "10 runs in a day" : key === "slope" ? "30° pitch" :
+      Number(value(threshold, measure)) + " " + unit(measure) + (key === "vertical" ? " vertical in one run" : key === "distance" ? " in one run" : "");
+    return button('<span class="medal" style="--metal:' + tint + '">' + icon(glyph) +
+      '</span><span><strong>' + title + '</strong><small>' + target + '</small></span>' + icon("chevron"),
+      "secondary earned-badge", "", "record-open", 'data-id="' + Terrain.escape(record.item.id) +
+      '" data-run="' + (record.trip?.number ?? "") + '"');
+  }).join("");
+  return badges ? '<div class="milestones"><h3>' + heading + '</h3><div class="record-badges">' + badges + '</div></div>' : "";
 }
 
 function shareSummary(item, period = null) {

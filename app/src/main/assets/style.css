@@ -408,8 +408,6 @@ dialog:has(.recap-header) {
 .recap-slide.mint { --recap-deep: #12363e; --recap-tone: #206256; --recap-light: #9ff4ce; }
 .recap-slide.plum { --recap-deep: #30214f; --recap-tone: #593779; --recap-light: #ecbfff; }
 .recap-slide.ember { --recap-deep: #542f32; --recap-tone: #713e3b; --recap-light: #ffd2a1; }
-.recap-watermark { position: absolute; top: 3%; right: 7%; z-index: -1; color: var(--recap-light); opacity: .63; transform: rotate(-12deg); }
-.recap-watermark svg { width: clamp(52px, 23vw, 115px); height: auto; }
 .recap-slide > p { margin: 0 0 2px; color: #fff; font-size: calc(clamp(16px, 4vw, 20px) * var(--scale)); font-weight: 730; }
 .recap-number { color: var(--recap-light); font-size: calc(clamp(34px, 12vw, 63px) * var(--scale)); line-height: 1; letter-spacing: -.06em; overflow-wrap: anywhere; }
 .recap-number span { font-size: .43em; letter-spacing: -.025em; white-space: nowrap; }
@@ -659,4 +657,47 @@ main, .row, .map-stage, .surface, .map-toolbar, .map-tab, .mini, .metric-detail 
   .map-toolbar .map-tab { padding-inline:4px; }
   .replay-panel .replay-actions button:not(.replay-play) svg { display:none; }
   .replay-panel .replay-actions button { min-height:40px; }
+}
+
+/* Illustrated day and season chapters */
+dialog:has(.recap-header) { background:var(--bg); border-color:var(--edge); }
+.recap-period { color:var(--muted); }
+.recap-step[aria-current=true]::before { background:var(--ice); }
+.recap-slide.gold { --recap-deep:#342a47; --recap-tone:#965764; --recap-light:#ffdc80; }
+.recap-slide {
+  padding:0; justify-content:flex-start; min-height:0;
+  background:linear-gradient(170deg,var(--recap-deep) 10%,var(--recap-tone) 68%,#081426 90%);
+  --inset:clamp(15px,5vw,25px);
+}
+.chapter { margin:var(--inset) var(--inset) 0; display:flex; align-items:center; gap:8px;
+  color:var(--recap-light); font-size:calc(13px * var(--scale)); font-weight:650; }
+.chapter svg { width:21px; height:21px; flex:none; }
+.chapter span { margin-left:auto; font-size:11px; letter-spacing:.08em; white-space:nowrap; }
+.recap-number { margin:12px var(--inset) 0; font-size:min(15vw,calc(60px * var(--scale))); color:white; }
+.recap-number span { color:var(--recap-light); }
+.recap-slide > p { margin:11px var(--inset) 0; min-height:2.9em; font-weight:500; line-height:1.45; font-size:calc(15px * var(--scale)); }
+.alpine { width:100%; height:clamp(78px,15dvh,155px); color:var(--recap-light); }
+.recap-slide dl { background:#081426; margin:0; padding:14px var(--inset) 18px; gap:0; }
+.recap-slide dl > div { background:none; padding:0; border-radius:0; }
+.recap-slide dl > div + div { border-left:1px solid #ffffff30; padding-left:13px; }
+.recap-slide dt { color:#b8c7d9; }
+.recap-slide dd { font-variant-numeric:tabular-nums; }
+.recap-slide button { margin:0; border-radius:0; align-self:stretch; background:#081426; color:var(--recap-light); border-color:#ffffff20; }
+.recap-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.recap-controls button { font-size:calc(12px * var(--scale)); }
+.recap-controls button:nth-child(n+3) { color:var(--muted); border:0; background:transparent; padding-inline:2px; }
+.milestones h3 { margin:16px 0 10px; font-size:calc(15px * var(--scale)); }
+.record-badges { display:grid; gap:7px; }
+.earned-badge { text-align:left; justify-content:flex-start; gap:12px; padding:10px; font-weight:600; }
+.earned-badge small { display:block; font-size:calc(11px * var(--scale)); margin-top:3px; color:var(--muted); font-weight:450; }
+.earned-badge > svg { margin-left:auto; color:var(--muted); width:15px; }
+.medal { width:42px; height:46px; flex:none; display:grid; place-items:center; color:var(--metal);
+  background:currentColor; clip-path:polygon(50% 0,98% 24%,98% 76%,50% 100%,2% 76%,2% 24%); }
+.medal::before, .medal svg { grid-area:1/1; }
+.medal::before { content:""; clip-path:inherit; width:38px; height:42px; background:linear-gradient(145deg,#283953,#091521); }
+.medal svg { position:relative; width:23px; height:23px; }
+.all-records summary { cursor:pointer; padding:16px 4px; color:var(--ice); font-size:calc(13px * var(--scale)); }
+@media(prefers-reduced-motion:no-preference) {
+  .alpine { animation:ridge-enter .38s ease-out; }
+  @keyframes ridge-enter { from { opacity:.15; transform:translateY(6px); } }
 }
