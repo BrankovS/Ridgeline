@@ -205,7 +205,7 @@ function dashboard(item, review = false) {
   const primary = tracked && current !== "paused" ? button("Pause tracking", "primary", "pause", "pause") : button(current === "paused" ? "Resume tracking" : "Start tracking", "primary", "play", current === "paused" ? "resume" : "start");
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
   const tools = review
-    ? '<div class="tool-list">' + button("Export GPX", "secondary", "share", "export") +
+    ? '<div class="tool-list">' + button("Piste difficulty", "secondary", "slope", "difficulty-day") + button("Export GPX", "secondary", "share", "export") +
       button("Compare with GPX", "secondary", "compare", "compare-open") +
       (!item.sample ? button("Share summary card", "secondary", "share", "summary-card") : "") +
       (android && !item.sample ? button("Edit run count", "secondary", "runs", "edit-runs") +
@@ -260,7 +260,7 @@ function statsPage() {
     tile("Recorded time", timeLabel(sum("elapsed"))) +
     tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
     '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>') +
-    recapCard() + button("Resort & piste history", "secondary history-link", "map", "piste-history") +
+    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Resort & piste history", "secondary history-link", "map", "piste-history") +
     '</div><div id="records" hidden>' + personalRecords() + '</div>';
 }
 function openSession(entry) {
@@ -504,7 +504,7 @@ function mapPage() {
   const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + (!plan && !terrainLayer) + '"');
   const heading = '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (plan ? "Piste plan" : browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(plan ? area.name : copy) + '</p></div>' +
-    '</header>' +
+    button("Tools", "secondary explore-open", "settings", "explore") + '</header>' +
     '<div class="map-area resort-picker"><label for="offline-area">Resort</label><select id="offline-area">' + options +
     '</select>' + button("", "icon-button", "download", "map-download-open", 'aria-label="Add resort"') + '</div>' +
     disclosure("offline", "Offline maps & GPX", "download",
@@ -708,6 +708,7 @@ function loadHistory() {
   if (android) history = JSON.parse(android.history());
 }
 window.onRidgelineEvent = event => {
+  if (elevationEvent(event)) return;
   if (event === "plan-error") { notify("Could not open the plan or file picker."); return; }
   if (memoryEvent(event) || handleExtraEvent(event) || handleVideoEvent(event)) return;
   if (event === "comparison-file-size" || event === "comparison-file-error") {
@@ -785,6 +786,7 @@ document.addEventListener("click", event => {
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if (action.startsWith("video-") && videoAction(action, current)) return;
+  if (exploreAction(action, current, control)) return;
   if (extraAction(action, current, control)) return;
   if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {

@@ -640,6 +640,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void cancelHudExport() {
             runOnUiThread(VIDEO_EXPORTS::cancelOrDiscard);
         }
+        @JavascriptInterface public void addElevation(String id) {
+            if (id == null || !id.matches("[0-9a-f-]{36}")) return;
+            new Thread(() -> {
+                try {
+                    JSONObject pack = new JSONObject(offlineMaps.pack(id));
+                    pack.put("dem", TerrainDownload.elevationGrid(pack.getJSONArray("bounds")));
+                    offlineMaps.savePack(pack, id);
+                    runOnUiThread(() -> sendToPage("elevation-ready:" + id));
+                } catch (IOException | org.json.JSONException | RuntimeException error) {
+                    runOnUiThread(() -> sendToPage("elevation-error"));
+                }
+            }, "Ridgeline terrain upgrade").start();
+        }
         @JavascriptInterface public String planLabel(String id) { return offlineMaps.posters.label(id); }
         @JavascriptInterface public void importPlan(String id) {
             runOnUiThread(() -> {

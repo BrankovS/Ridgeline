@@ -151,6 +151,19 @@ final class TerrainDownload {
         return task;
     }
 
+    private static JSONArray grid(float[][] elevations) {
+        JSONArray values = new JSONArray();
+        for (int y = 0; y <= GRID; y += 4) for (int x = 0; x <= GRID; x += 4)
+            values.put(Math.round(elevations[Math.min(y, GRID-1)][Math.min(x, GRID-1)]));
+        return values;
+    }
+
+    static JSONArray elevationGrid(JSONArray bounds) throws IOException, JSONException {
+        Area area = new Area(bounds.getDouble(0), bounds.getDouble(1), bounds.getDouble(2), bounds.getDouble(3));
+        if (area.east-area.west > 1.5 || area.north-area.south > 0.4) throw new IOException("Area too large");
+        return grid(heights(area, tiles(area), ignored -> {}));
+    }
+
     static JSONObject terrain(String name, Area area, int widthKm, Consumer<String> progress)
         throws IOException, JSONException {
         TileRange tiles = tiles(area);
@@ -160,7 +173,7 @@ final class TerrainDownload {
 
         return new JSONObject().put("format", "ridgeline-terrain-1").put("name", name)
             .put("bounds", new JSONArray().put(area.west).put(area.south).put(area.east).put(area.north))
-            .put("width", GRID).put("height", GRID).put("relief", relief).put("paths", new JSONObject())
+            .put("width", GRID).put("height", GRID).put("dem", grid(elevations)).put("relief", relief).put("paths", new JSONObject())
             .put("labels", new JSONArray()).put("skiTracks", new JSONArray()).put("mappedFeatures", false)
             .put("attribution", new JSONObject().put("map", "© OpenStreetMap contributors (ODbL)")
                 .put("mapSource", "https://www.openstreetmap.org/copyright").put("elevation", "Mapzen Terrain Tiles")

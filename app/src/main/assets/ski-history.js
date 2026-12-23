@@ -1,15 +1,16 @@
 "use strict";
 
-const pisteIndex = new WeakMap();
+const namedIndex = new WeakMap(), gradedIndex = new WeakMap();
 const matchRadius = 30;
 
-function pisteMatcher(pack) {
+function pisteMatcher(pack, graded = false) {
+  const pisteIndex = graded ? gradedIndex : namedIndex;
   if (pisteIndex.has(pack)) return pisteIndex.get(pack);
   const projection = Terrain.projection(pack, []);
   const size = matchRadius / projection.meters;
   const cells = new Map();
   const cellKey = (x, y) => x + "," + y;
-  const tracks = skiMapNetwork(pack).items.filter(track => track.kind === "piste" && (track.ref || track.name));
+  const tracks = skiMapNetwork(pack).items.filter(track => track.kind === "piste" && (graded || track.ref || track.name));
   for (const track of tracks) {
     for (const segment of track.segments) {
       for (let i = 1; i < segment.coordinates.length; i++) {
@@ -93,7 +94,12 @@ async function resortHistory() {
   const entries = history.filter(entry => !entry.sample);
   reviewDialog("Resort & piste history", '<p role="status">Matching saved runs to offline maps…</p>');
   const status = dialog.querySelector("[role=status]");
-  const packs = await Promise.all(loadMapCatalog().map(async ({ id }) => {
+  const packs = await installedPacks();
+  return showResortHistory(packs, entries, status);
+}
+
+async function installedPacks() {
+  return Promise.all(loadMapCatalog().map(async ({ id }) => {
     try {
       if (mapCache.get(id)) return mapCache.get(id);
       const data = android?.mapPack ? JSON.parse(android.mapPack(id))
@@ -101,7 +107,10 @@ async function resortHistory() {
       return data ? Terrain.validate(data) : null;
     } catch (_) { return null; }
   }));
-  const maps = packs.filter(Boolean).map(pisteMatcher);
+}
+
+async function showResortHistory(packs, entries, status) {
+  const maps = packs.filter(Boolean).map(pack => pisteMatcher(pack));
   const areas = new Map();
   let unmatched = 0;
   let unidentified = 0;

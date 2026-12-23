@@ -65,6 +65,7 @@ function updateReplay() {
   if (!first || !last) return;
   const point = RouteReview.at(replay.route.points, replay.time);
   if (!point) return;
+  if (flightView) flightView(point);
   if (tab === "map") {
     viewport.showReplay(point.gap || !Number.isFinite(point.lat) || !Number.isFinite(point.lon) ? null : point);
     const read = (field, text) => {
