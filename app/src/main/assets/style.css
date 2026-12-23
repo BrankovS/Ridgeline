@@ -999,3 +999,6 @@ dialog:has(.holiday-view) .review-heading button {display:grid;place-items:cente
 .tile-edit b{display:block;margin-bottom:8px}
 dialog .review-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:4}
 dialog .review-heading h2{margin:0}
+.review-chart-meta [data-chart-time]{grid-column:1/-1;min-height:2.8em;white-space:normal;overflow-wrap:anywhere}
+.replay-heading [data-replay-clock]{white-space:normal;line-height:1.45;font-variant-numeric:tabular-nums}
+.studio button,.holiday-actions button{min-height:46px}

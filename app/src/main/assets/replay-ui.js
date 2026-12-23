@@ -35,6 +35,9 @@ function replayBounds() {
   return [points[replay.scope?.from ?? 0], points[replay.scope?.to ?? points.length - 1]];
 }
 
+function fineSeek(){
+ return '<div class="review-links">'+[-10000,-1000,1000,10000].map(ms=>button((ms>0?"+":"")+ms/1000+" s","secondary","","nudge",'data-ms="'+ms+'"')).join("")+'</div>';
+}
 function routeReplayControls(item) {
   prepareReplay(item);
   const [first, last] = replayBounds();
@@ -49,7 +52,7 @@ function routeReplayControls(item) {
     (replay.scope ? tripName(replay.scope) : "Session replay") + '</h2><p data-replay-clock></p></div>' +
     (replay.scope ? button("Full route", "secondary", "", "replay-full") : "") + '</div>' +
     controls + '<label class="replay-scrub"><span class="sr-only">Route position</span><input id="replay-seek" aria-label="Route position" type="range" min="0" max="' +
-    (last.t - first.t) + '" step="any"></label><dl class="replay-readings"><div><dt>Duration</dt><dd data-replay-duration></dd></div>' +
+    (last.t - first.t) + '" step="any"></label>'+fineSeek()+'<dl class="replay-readings"><div><dt>Duration</dt><dd data-replay-duration></dd></div>' +
     '<div><dt>Distance</dt><dd data-replay-distance></dd></div><div><dt>Altitude</dt><dd data-replay-alt></dd></div>' +
     '<div><dt>Speed</dt><dd data-replay-speed></dd></div></dl></section>';
 }
@@ -72,7 +75,7 @@ function updateReplay() {
       const fieldNode = screen.querySelector('[data-replay-' + field + ']');
       if (fieldNode) fieldNode.textContent = text;
     };
-    read("clock", localMoment(replay.time) + " · Elapsed " + timeLabel((replay.time-first.t)/1000)+" · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
+    read("clock", (point.gap?"GPS gap · ":"")+localMoment(replay.time) + " · Elapsed " + timeLabel((replay.time-first.t)/1000)+" · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
     read("duration", timeLabel((replay.time - first.t) / 1000) + " / " + timeLabel((last.t - first.t) / 1000));
     const covered = value(point.d - first.d, "distance");
     const distance = value(last.d - first.d, "distance");
@@ -326,7 +329,7 @@ function showCharts(item, trip = null) {
   reviewDialog("Session charts", '<div class="review-chart-meta"><span>' + (trip ? tripName(trip) + " · " : "") + formatDate(item.start) +
     '</span><span data-chart-time></span><output data-chart-readout><span></span><span></span><span></span><span></span></output></div>' +
     '<label class="replay-scrub"><span class="sr-only">Chart position</span><input id="chart-position" type="range" min="0" max="' +
-    Math.max(0, (points.at(-1)?.t ?? 0) - (points[0]?.t ?? 0)) + '"></label>' + RouteReview.chart(points, "alt", "t", true) +
+    Math.max(0, (points.at(-1)?.t ?? 0) - (points[0]?.t ?? 0)) + '"></label>' + fineSeek()+RouteReview.chart(points, "alt", "t", true) +
     RouteReview.chart(points, "speed", "t", true) +
     RouteReview.chart(points, "slope", "t", true) + RouteReview.chart(points, "g", "t", true) +
     '<p>G-force is measured by the phone, including gravity. Older recordings may have no accelerometer data.</p><div class="review-links">' +

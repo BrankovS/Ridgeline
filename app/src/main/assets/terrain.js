@@ -148,6 +148,7 @@ const Terrain = (() => {
     const coords = positions.map(([x,y]) => x.toFixed(2) + "," + y.toFixed(2));
     for (let index = 1; index < points.length; index++) {
       const point = points[index];
+      if(point.disconnected)continue;
       const kind = !point.split && (point.mode === "ski" || point.mode === "lift") ? point.mode : "other";
       let color = inferred[index] ? "#ffd43b" : types[kind];
       if (kind === "ski" && speedColors && Number.isFinite(point.speed)) {

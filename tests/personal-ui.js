@@ -10,7 +10,7 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
  const all=JSON.parse(localStorage.test||"[]");
  const calc=path=>({status:"finished",path,start:path[0].t,runs:1,elapsed:path.length,total:path.length*5,descent:100,climb:0,up:0,ski:path.length*5,maxSpeed:5});
  window.Ridgeline={snapshot:()=>"{}",mapCatalog:()=>"[]",sessionVideos:()=>"[]",
- history:()=>JSON.stringify(all),session:id=>JSON.stringify(all.find(o=>o.id===id)),forecast:p=>JSON.stringify(calc(JSON.parse(p))),
+ trimSource:id=>JSON.stringify(all.find(o=>o.id===id)),trimSession:()=>true,correctSection:()=>true,history:()=>JSON.stringify(all),session:id=>JSON.stringify(all.find(o=>o.id===id)),forecast:p=>JSON.stringify(calc(JSON.parse(p))),
  personal:(id,expected,hash,label,payload)=>{
  const old=all.find(h=>h.id===id);
  if(!payload)all.splice(all.indexOf(old),1,old.priorSession);
@@ -34,6 +34,19 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
  await action("undo-import");assert.equal(await count(),100);
  await page.reload();await action("tab-sessions");await action("session");
  assert.equal(await count(),100);
+ await action("verify-lifts");await action("close");
+ await tap("[data-id=metrics]");await action("review-charts");
+ await tap('dialog [data-ms="10000"]');assert.match(await page.locator("[data-chart-time]").innerText(),/00:00:10/);await action("close");
+ await tap("[data-id=tools]");
+ for(const a of ["day-timeline","repeat-runs","edit-section","trim-open"]){
+   await action(a);await page.waitForSelector("dialog[open]");
+   if(a==="trim-open"){
+     await tap("dialog .review-links button:nth-child(2)");
+     assert.equal(await page.inputValue("#trim-start"),"1");
+     await page.screenshot({path:"build/trim40.png"});
+   }
+   await action("close")
+ }
  await action("tab-stats");await action("season-film");await tap("#film button");await action("close");
  await page.evaluate(()=>{const path=RouteReview.route(openSession(history[0])).points;ghost({rows:[1,2].map(n=>({start:path[0].t,path:path.map(p=>({...p,t:p.t*n})),number:n,seconds:100*n}))})});
  await tap("#race button");await page.waitForTimeout(500);await action("close");

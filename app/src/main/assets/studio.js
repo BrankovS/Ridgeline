@@ -22,27 +22,29 @@ function deck(item){
  ["Highest point",h(item.maxAlt),"Low "+h(item.minAlt)]];
 }
 function dial(speed){
- const max=settings.imperial?60:100;
+ const max=Math.max(settings.imperial?60:100,Math.ceil((parseFloat(speed)||0)/20)*20);
  const a=Math.min(1,(parseFloat(speed)||0)/max)*180-90;
  return '<svg viewBox="0 0 200 112" aria-hidden="true"><path d="M12 102 A88 88 0 0 1 188 102" fill="none" stroke="var(--selected)" stroke-width="12"/>'+
  Array.from({length:21},(_,i)=>'<path d="M100 8v'+(i%5?7:15)+'" transform="rotate('+(i*9-90)+' 100 102)" stroke="var(--ice)" stroke-width="2"/>').join("")+
- '<path d="M96 102 L100 32 104 102Z" fill="var(--ice)" transform="rotate('+a+' 100 102)"/><circle cx="100" cy="102" r="6" fill="currentColor"/><text x="100" y="51" fill="currentColor" text-anchor="middle" font-size="12">'+max/2+'</text></svg>';
+ '<text x="25" y="101" fill="currentColor" font-size="10">0</text><text x="174" y="101" fill="currentColor" text-anchor="end" font-size="10">'+max+'</text><path d="M96 102 L100 32 104 102Z" fill="var(--ice)" transform="rotate('+a+' 100 102)"/><circle cx="100" cy="102" r="6" fill="currentColor"/><text x="100" y="51" fill="currentColor" text-anchor="middle" font-size="12">'+max/2+'</text></svg>';
 }
 function drawDeck(item,rows){
  const values=deck(item);
- return '<div class="deck">'+rows.map(([k,detail,wide])=>{
+ return '<div class="deck">'+rows.map(([k,detail,wide],i)=>{
+ const span=rows.slice(0,i).reverse().findIndex(r=>r[2]);
+ if(!wide && (i===rows.length-1||rows[i+1][2]) && (span<0?i:span)%2===0)wide=true;
  const [label,v,sub]=values[k];
  return '<section class="'+(wide?'wide':'')+'">'+label+(k===7?dial(v):"")+'<b>'+v+'</b>'+(detail?'<small>'+sub+'</small>':'')+'</section>';
  }).join("")+'</div>';
 }
 function board(item,original){
  const {active,custom}=readLocal(layoutKey,{active:0,custom:[]});
- return (active===0?original:drawDeck(item,active<3?presets(active):custom[active-3].rows));
+ return active===0?original:drawDeck(item,active<3?presets(active):custom[active-3].rows);
 }
 function studio(){
  const db=readLocal(layoutKey,{active:0,custom:[]});
  let idx=db.active;
- const load=()=>idx<3?presets(idx):structuredClone(db.custom[idx-3].rows);
+ const load=()=>idx<3?presets(idx):db.custom[idx-3].rows.map(row=>row.slice());
  let rows=load(),name="",dirty=false;
  function show(){
  const opts=styles40.concat(db.custom.map(c=>c.name));
@@ -54,10 +56,16 @@ function studio(){
  rows.map(([k,d,w],i)=>'<div class="tile-edit"><b>'+(i+1)+' · '+labels[k]+'</b><div class="review-links">'+["↑","↓",d?"Detailed":"Simple",w?"Full":"Half","Reset","Remove"].map((n,j)=>'<button class="secondary" data-row="'+i+'" data-op="'+j+'" '+((!i&&!j||i===rows.length-1&&j===1)?'disabled':'')+'>'+n+'</button>').join("")+'</div></div>').join("")+
  '<div class="review-links"><button class="secondary" id="reset-board">Restore Minimal</button>'+(idx>=3?'<button class="danger" id="erase">Delete layout</button>':'')+'</div></div>');
  const q=s=>dialog.querySelector(s),field=q("input");
+ if(!dirty&&idx===0){
+   const preview=document.createElement("div");
+   preview.inert=true;
+   preview.innerHTML=dashboard(data(),false,true);
+   q(".deck").replaceWith(preview)
+ }
  field.value=name;field.oninput=()=>{name=field.value;dirty=true};
  const discard=()=>!dirty||confirm("Discard unsaved layout changes?");
  q("#choose").onchange=e=>{if(!discard()){e.target.value=idx;return}idx=+e.target.value;rows=load();name=opts[idx];dirty=false;show()};
- q("#reset-board").onclick=()=>{rows=presets(0);dirty=true;show()};
+ q("#reset-board").onclick=()=>{if(discard()){idx=0;rows=presets(0);name=styles40[0];dirty=false;show()}};
  const modify=fn=>{const y=dialog.scrollTop;fn();dirty=true;show();dialog.scrollTop=y};
  q("#plus").onclick=()=>modify(()=>rows.push([q(".review-links select").selectedIndex,false,false]));
  q(".studio").onclick=e=>{
@@ -80,6 +88,7 @@ function studio(){
  const dest=copy||idx<3?db.custom.length:idx-3;
  db.custom[dest]={name:n,rows};commit(dest+3)}
  q("#use").onclick=()=>save(false);q("#copy").onclick=()=>save(true);
+ q('[data-action="close"]').textContent="Cancel";
  q('[data-action="close"]').onclick=e=>{if(!discard())e.stopPropagation()};
  }
  name=idx<3?styles40[idx]:db.custom[idx-3].name;show()
@@ -91,8 +100,10 @@ function routeSketch(paths){
  if(!all.length)return "";
  const min=a=>a.reduce((b,c)=>Math.min(b,c)),max=a=>a.reduce((b,c)=>Math.max(b,c));
  const west=min(x),north=max(y),ratio=Math.cos(north*Math.PI/180);
- const scale=Math.min(280/((max(x)-west)*ratio||.00001),150/(north-min(y)||.00001));
- return '<svg viewBox="0 0 300 170" width="100%">'+paths.map((path,i)=>'<path fill="none" stroke="'+["var(--muted)","var(--ice)","#ffac50"][i%3]+'" stroke-width="2.6" d="'+path.map((p,j)=>(!j||p.break||p.split||p.t-path[j-1].t>15000?"M":"L")+(10+(p.lon-west)*ratio*scale).toFixed(2)+" "+(10+(north-p.lat)*scale).toFixed(2)).join("")+'"/>').join("")+'</svg>';
+ const dx=(max(x)-west)*ratio,dy=north-min(y);
+ const scale=Math.min(280/(dx||.00001),150/(dy||.00001));
+ const left=150-dx*scale/2,top=85-dy*scale/2;
+ return '<svg viewBox="0 0 300 170" width="100%">'+paths.map((path,i)=>'<path fill="none" stroke="'+["var(--muted)","var(--ice)","#ffac50"][i%3]+'" stroke-width="2.6" d="'+path.map((p,j)=>(!j||p.break||p.split||p.t-path[j-1].t>15000?"M":"L")+(left+(p.lon-west)*ratio*scale).toFixed(2)+" "+(top+(north-p.lat)*scale).toFixed(2)).join("")+'"/>').join("")+'</svg>';
 }
 function parsePersonal(xml,name){
  if(/<!DOCTYPE/i.test(xml))throw Error("Unsupported XML");
@@ -102,7 +113,7 @@ function parsePersonal(xml,name){
  if(!tracks.length)throw Error("No tracks");
  return tracks.map((track,i)=>{
  const text=(el,k)=>el.getElementsByTagNameNS("*",k)[0]?.textContent.trim();
- const label=text(track,"name")||name+" "+(i+1);
+ const label=(text(track,"name")||name+" "+(i+1)).slice(0,100);
  try{
  const path=[];let skipped=0;
  for(const seg of track.getElementsByTagNameNS("*","trkseg")){
@@ -153,10 +164,12 @@ function personalPick(target){
  }catch(err){jobs.push({label:f.name,error:err.message})}
  let saved=null;const results=[];
  async function next(){
+ await waitFrame();
  if(!box.isConnected||!dialog.open)return;
  const job=jobs.shift();
  box.innerHTML='<p>'+results.map(Terrain.escape).join("<br>")+'</p>';
  if(!job){
+ const retry=document.createElement("button");retry.className="secondary";retry.textContent="Choose more files";retry.onclick=()=>personalPick(selected);box.append(retry);
  if(saved){const b=document.createElement("button");b.className="primary";b.textContent="Open saved session";b.onclick=()=>{dialog.close();navigate("sessions",openSession(saved))};box.append(b)}
  return}
  const {path,label,error}=job;
@@ -177,13 +190,17 @@ function personalPick(target){
  field.hidden=holiday.hidden=!!old;
  const overlap=entries.some(h=>h.start<=path.at(-1).t&&h.start+h.elapsed*1000>=path[0].t);
  const proposed=old?combinePaths(old.path,path):path;
+ if(proposed&&old&&proposed.length-old.path.length<2){preview.textContent="No continuous addition. Keep original or import separately.";return}
  save.disabled=true;
  if(!proposed||old?.trim||old?.editCount||old?.runRanges||old?.runOverride!=null){preview.textContent="Already covered or edited. Choose another destination or skip.";return}
- const payload=JSON.stringify(proposed),stats=JSON.parse(android.forecast(payload));
+ const payload=JSON.stringify(proposed);
+ if(!android?.forecast){preview.textContent="Install the Android build to save personal sessions.";return}
+ preview.textContent="Calculating track statistics…";
+ const stats=JSON.parse(android.forecast(payload));
  if(!stats){preview.textContent="No usable continuous track. Check timestamps and GPS quality.";return}
  const summary=h=>timeLabel(h.elapsed)+" · "+measured(h.total,"distance")+" · "+measured(h.descent,"height")+" down · "+measured(h.maxSpeed,"speed")+" · "+h.runs+" runs";
- preview.innerHTML=(old?'<p>Original · '+summary(old)+'<br>Keep existing points. Only uncovered times will be added.</p>':overlap?'<p>Time overlaps saved history. Check destination to avoid counting twice.</p>':'')+
- routeSketch([old?.path||[],proposed.filter(p=>!old||p.slot!=null)])+'<p>'+localMoment(proposed[0].t)+' – '+localMoment(proposed.at(-1).t)+'</p><b>'+summary(stats)+'</b><p>Calculated from GPS · '+job.skipped+' skipped · '+proposed.filter((p,i)=>i&&(p.break||p.t-proposed[i-1].t>15000)).length+' gaps'+(path.some(p=>p.alt==null)?" · Missing elevation, downhill stats incomplete":"")+'</p>';
+ preview.innerHTML=(old?'<p>Original · '+localMoment(old.path[0].t)+" – "+localMoment(old.path.at(-1).t)+"<br>"+summary(old)+'<br>Keep existing points. Only uncovered times will be added.</p>':overlap?'<p>Time overlaps saved history. Check destination to avoid counting twice.</p>':'')+
+ routeSketch([old?.path||[],proposed.filter(p=>!old||p.slot!=null)])+'<p>'+localMoment(proposed[0].t)+' – '+localMoment(proposed.at(-1).t)+'</p><b>'+summary(stats)+'</b><p>Calculated from GPS · '+measured(stats.minAlt,"height")+" – "+measured(stats.maxAlt,"height")+" · "+job.skipped+' skipped · '+proposed.filter((p,i)=>i&&(p.break||p.t-proposed[i-1].t>15000)).length+' gaps'+(path.some(p=>p.alt==null)?" · Missing elevation, downhill stats incomplete":"")+'</p>';
  save.textContent=old?"Confirm merge":"Save session";save.disabled=false;
  save.onclick=()=>{
  if(!old&&overlap&&!confirm("Save overlapping times as a separate activity?"))return;
@@ -201,7 +218,7 @@ function personalPick(target){
 function sessionLinks(item){
  const trips=readLocal(tripKey,[]);
  return '<div class="review-links dashboard-review">'+button("Add GPX data","secondary","download","personal")+
- (android?.correctSection?button("Check lifts","secondary","lift","verify-lifts"):"")+(item.priorSession?button("Undo merge","secondary","","undo-import"):"")+
+ (android?.correctSection?button("Check lifts","secondary","lift","verify-lifts"):"")+(item.priorSession||item.canRestore?button("Undo merge","secondary","","undo-import"):"")+
  trips.map((t,i)=>t.ids.includes(item.id)?button(Terrain.escape(t.name),"secondary","sessions","holiday-return",'data-id="'+i+'"'):"").join("")+'</div>';
 }
 
@@ -216,7 +233,7 @@ async function verifyLifts(item){
  let a=0,track=null;
  for(let i=1;i<=points.length;i++){
  const p=points[i],last=points[i-1];
- const next=p&&!p.split&&validFix(last)&&validFix(p)&&p.d>last.d?map.match(last,p).track:null;
+ const next=p&&p.alt>=last.alt-3&&!p.split&&validFix(last)&&validFix(p)&&p.d>last.d?map.match(last,p).track:null;
  if(track&&next===track)continue;
  if(track&&i-a>=6){
  const start=points[a],gain=last.alt-start.alt,length=last.d-start.d,seconds=(last.t-start.t)/1000;
@@ -297,16 +314,30 @@ async function seasonFilm(){
  if(!entries.length){film.textContent="Save a session to play your season.";return}
  select.onchange=async()=>{
  const box=document.createElement("div");film.replaceChildren(box);box.textContent="Reading routes…";
- const days=entries.filter(h=>season(h.start)===select.value),paths=[];
+ const days=entries.filter(h=>season(h.start)===select.value),paths=[],areas=[];
+ const packs=loadMapCatalog().filter(pack=>Array.isArray(pack.bounds));
  for(const h of days){
  await waitFrame();if(!box.isConnected||!dialog.open)return;
- const path=openSession(h).path.filter(validFix);paths.push(path.filter((p,i)=>i%Math.ceil(path.length/800)===0||p.break||i===path.length-1))
+ const path=openSession(h).path.filter(validFix),step=Math.ceil(path.length/800);
+ const trace=[];
+ for(let i=0;i<path.length;i++){
+ const p=path[i],gap=p.break||i&&p.t-path[i-1].t>15000;
+ if(i%step===0||gap||i===path.length-1)trace.push({...p,t:0,break:gap})
  }
- box.innerHTML=routeSketch(paths)+'<p></p>';
- const lines=box.querySelectorAll("path");
+ areas.push(packs.filter(pack=>trace.some(p=>insidePack(pack,p))).map(pack=>pack.name));
+ paths.push(trace)
+ }
+ box.innerHTML=routeSketch(paths)+'<p></p><p class="areas"></p>';
+ const map=box.querySelector("svg");
+ if(!map){box.textContent="No GPS positions in this season.";return}
+ const original=map.cloneNode(true);
+ map.insertAdjacentHTML("beforeend",'<g opacity=".18">'+original.innerHTML+'</g>');
+ const lines=map.querySelectorAll(":scope > path");
  lines.forEach(l=>{l.setAttribute("pathLength","1");l.style.strokeDasharray="1";l.style.stroke="var(--ice)"});
  filmControls(box,days.length,t=>{
  lines.forEach((l,i)=>l.style.strokeDashoffset=Math.min(1,Math.max(0,1+i-t)));
+ const unlocked=[...new Set(areas.slice(0,Math.ceil(t)).flat())];
+ box.querySelector(".areas").textContent=unlocked.length?"Regions · "+unlocked.join(" · "):"";
  const done=days.slice(0,Math.floor(t)),sum=k=>done.reduce((a,h)=>a+h[k],0);
  box.querySelector("p").textContent=formatDate(days[Math.min(days.length-1,Math.floor(t))].start)+" · "+done.length+" sessions · "+measured(sum("ski"),"distance")+" · "+measured(sum("descent"),"height")+" down"
  })

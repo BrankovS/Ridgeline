@@ -121,6 +121,7 @@ function holidayDetail(trips,index){
   close.setAttribute("aria-label","Close");
   close.textContent="×";
   dialog.scrollTop=0;
+  dialog.querySelectorAll('[data-action="record-open"]').forEach(b=>b.onclick=()=>{holidayOrigin={index,offset:dialog.scrollTop}});
   dialog.querySelector("#trip-all").onclick=holidayList;
   dialog.querySelector("#trip-edit").onclick=()=>editHoliday(trips,index);
   if(!entries.length)return;

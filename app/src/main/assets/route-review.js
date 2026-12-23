@@ -14,7 +14,7 @@ const RouteReview = (() => {
       const split = !previous || gap(previous, point, item.sample || item.compactRoute);
       const distance = split ? 0 : Math.max(0, point.d - previous.d);
       const speed = split ? null : Number.isFinite(point.speed) ? point.speed : distance / ((point.t - previous.t) / 1000);
-      points.push({ ...point, speed: speed != null && speed >= 0 && speed <= 58 ? speed : null, split, estimated: !Number.isFinite(point.speed) });
+      points.push({ ...point, disconnected: Boolean(item.imports&&split), speed: speed != null && speed >= 0 && speed <= 58 ? speed : null, split, estimated: !Number.isFinite(point.speed) });
     }
     const estimatedSpeeds = points.map((point, index) => {
       const left = points[index - 1], right = points[index + 1];

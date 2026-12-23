@@ -217,7 +217,7 @@ function setDisclosure(control, open) {
   control.setAttribute("aria-expanded", String(open));
   control.nextElementSibling.hidden = !open;
 }
-function dashboard(item, review = false) {
+function dashboard(item, review = false, preview = false) {
   const current = item.status;
   const automatic = review ? item.autoPause ?? true : settings.auto;
   const slope = review || current === "paused" ? item.maxSlope : item.slope;
@@ -251,15 +251,18 @@ function dashboard(item, review = false) {
       (!item.sample ? button("Delete session", "danger", "", "session-delete") : "")
     : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
       button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
+  const minimal='<div class="grid">' +
+    readings.map(r => r.card).join("") + '</div>' +
+    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
+    '</div>';
+  if(preview)return minimal;
   const layout=html=>review?html:board(item,html);
   return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
     '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
     '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
-    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + layout('<div class="grid">' +
-    readings.map(r => r.card).join("") + '</div>' +
-    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
-    '</div>')+'<div class="actions">' + (review ? button("View route", "primary", "map", "route") +
+    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + layout(minimal)+'<div class="actions">' + (review ? button("View route", "primary", "map", "route") +
       button("Runs & lifts", "secondary", "ski", "review-trips", item.path.length > 1 ? "" : "disabled") : primary + secondary) + '</div>' +
+    (review&&item.imports?'<p class="page-copy">Personal GPX · '+item.imports.length+' import(s) · GPS estimates</p>':"")+
     (item.path.length > 1 ? profile(item) : "") +
     (!review?button("Edit dashboard","secondary history-link","settings","studio"):"")+disclosure("metrics", "Detailed stats & GPS", "stats",
       drawDeck(item,deck(item).map((_,k)=>[k,false,k===7]))+'<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
@@ -274,7 +277,7 @@ function pageIntro(title, copy) {
   return '<h1 class="page-title">' + title + '</h1><p class="page-copy">' + copy + '</p>';
 }
 function sessionsPage() {
-  if (selected) return dashboard(selected, true);
+  if (selected) return dashboard(selected,true);
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><span class="date-block"><b>'+new Date(item.start).getDate()+'</b>'+new Date(item.start).toLocaleDateString(undefined,{month:"short"})+'</span><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + new Date(item.start).getFullYear() + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
@@ -601,7 +604,7 @@ function settingsPage() {
     '<input id="weather" type="checkbox"'+(settings.weather?" checked":"")+'></label>':"")+
     '<div class="setting"><div><h3>Free and offline</h3><p>All features are included. Your recordings are stored on this device. Weather lookups and GPX sharing are optional.</p></div></div>';
   return pageIntro("Settings","Choose a section to change your preferences.")+'<div class="preferences">'+
-    section("display","Appearance","mountain",appearanceSummary(),appearance()+'</section>')+
+    section("display","Appearance","mountain",appearanceSummary(),appearance()+button("Edit dashboard","secondary history-link","settings","studio")+'</section>' )+
     section("tracking","Tracking & units","gps",(settings.imperial?"Imperial":"Metric")+" · Lift pause "+(settings.auto?"on":"off"),
       '<div class="surface">'+units+tracking+'</div>')+
     section("privacy","Weather & privacy","snow",android?.mountainWeather?"Weather history "+(settings.weather?"on":"off"):"Offline storage",
@@ -691,6 +694,32 @@ function render() {
   const highlighted = tab === "compare" ? "sessions" : tab;
   tabs.innerHTML = Object.entries(pages).map(([key, [glyph, label]]) => '<button data-action="tab-' + key + '"' + (highlighted === key ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</button>').join("");
 }
+let holidayOrigin=null;
+function sessionBack(){
+ if(holidayOrigin){
+ const {index,offset}=holidayOrigin;
+ holidayOrigin=null;
+ navigate("sessions");
+ const trips=readLocal(tripKey,[]);
+ if(trips[index]){
+ holidayDetail(trips,index);
+ const fold=dialog.querySelector(".fold-toggle");
+ if(fold)setDisclosure(fold,true);
+ dialog.scrollTop=offset;
+ }
+ }else navigate("sessions")
+}
+window.ridgeBack=()=>{
+ if(dialog.open){
+   const close=dialog.querySelector('[data-action="close"]');
+   if(close)close.click();else dialog.close();
+ }else if(tab==="sessions"&&selected)sessionBack();
+ else if(tab==="map"&&routeReturn)screen.querySelector(".route-back")?.click();
+ else if(tab==="compare")screen.querySelector('[data-action="compare-back"]')?.click();
+ else if(tab!=="track")navigate("track");
+ else return false;
+ return true
+};
 function navigate(page, session = null) {
   stopComparison();
   stopReplay();
@@ -890,10 +919,12 @@ document.addEventListener("click", event => {
     if (!panel.hidden) enterView(panel);
     return;
   }
-  if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
+  if(action==="tab-sessions"&&selected&&control.closest(".topbar"))return sessionBack();
+  if (action.startsWith("tab-")) { holidayOrigin=null; navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if(action==="verify-lifts")return verifyLifts(current);
   if(action==="season-film")return seasonFilm();
+  if(action==="nudge"){seekReplay(replay.time+Number(control.dataset.ms));return}
   if(action==="personal")return personalPick(selected);
   if(action==="undo-import"){
     if(confirm("Restore the complete pre-merge session? Later edits will be lost.")&&android.personal(selected.id,JSON.stringify(selected.imports),"","","")){

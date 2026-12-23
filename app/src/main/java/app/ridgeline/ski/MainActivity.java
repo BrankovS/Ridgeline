@@ -216,6 +216,9 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (mapFullscreen) exitMapFullscreen();
+        else if(web!=null)web.evaluateJavascript("window.ridgeBack?.()", handled -> {
+            if(!"true".equals(handled))moveTaskToBack(true);
+        });
         else super.onBackPressed();
     }
 
@@ -826,6 +829,7 @@ public class MainActivity extends Activity {
                 SkiTime.addSummary(saved);
                 Tracker.addChartSlopes(saved);
                 saved.remove("runMemories");
+                if(saved.remove("priorSession")!=null)saved.put("canRestore",true);
                 return saved.toString();
             }
             catch (IOException | JSONException error) { return "{}"; }
