@@ -30,6 +30,12 @@ Use the expand icon above the zoom buttons for a fullscreen map. Replay, labels,
 
 Open **Stats → Season Recap** to see a swipeable overview of your season, including ski days, runs, downhill distance, vertical, speed, and your longest ski day. Choose a season when recordings from several seasons are available. **Ski Day Recap** appears after saving and in saved sessions. It combines the recordings that started on the same local calendar day. **Share recap** opens the Android share sheet with the summary as text.
 
+## Compare routes
+
+Open **Sessions → Compare routes** or choose **Compare with GPX** from a saved session. Use **Import GPX** to choose a file and give the route a name. Imported routes stay on the device and are available to rename or remove. Choose your own saved session or an imported route as the first route, then select an imported route as the second. Play both together, scrub, and compare speed, elevation, distance, and separation on one map.
+
+**From each start** uses the first recorded point of each route as zero. **Same clock time** is available for overlapping recordings and uses their shared time window. Distance differences compare how far each recording has traveled from its own start. Speeds for imported tracks are estimated from timed GPS points. GPX segment breaks and gaps that are long relative to the sampling interval are excluded from interpolation and imported distance. Imports require timed points and support files up to 6 MB.
+
 ## Camera footage
 
 Open a saved session, choose **Video’s → Video koppelen**, and select a video using Android’s file picker. You can link multiple clips. Set the time of each clip’s first frame in seconds from the start of the session, or choose **Kies startpunt op kaart** and tap the recorded route. Use a negative offset when the camera started before the session.

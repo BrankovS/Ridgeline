@@ -118,6 +118,19 @@ const Terrain = (() => {
     return casing + lines + '<g data-route-marks data-start="' + start.join(",") + '" data-end="' + end.join(",") + '"></g>';
   }
 
+  function comparisonCourse(points, locate, kind) {
+    const commands = [];
+    let split = true;
+    for (const point of points) {
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) { split = true; continue; }
+      const [x, y] = locate(point);
+      commands.push((split || point.split ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
+      split = false;
+    }
+    const route = commands.join("");
+    return '<path class="route-casing" d="' + route + '"/><path class="route-line compare-' + kind + '" d="' + route + '"/>';
+  }
+
   function formatScale(meters, imperial) {
     const base = meters * (imperial ? 3.28084 : 1);
     const size = 10 ** Math.floor(Math.log10(base));
@@ -138,11 +151,13 @@ const Terrain = (() => {
 
     get dragging() { return this.pointers.size > 0; }
 
-    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers) {
+    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null) {
       const usable = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
       const projectionForMap = projection(pack, usable);
       const allPositions = usable.map(projectionForMap.locate);
-      const within = pack ? allPositions.filter(([x, y]) => x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : allPositions;
+      const fitPositions = comparison ? allPositions.concat(comparison
+        .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon)).map(projectionForMap.locate)) : allPositions;
+      const within = pack ? fitPositions.filter(([x, y]) => x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : fitPositions;
       this.framePoints = within;
       const fit = frameFor(within, pack, this.ratio);
       const nextKey = key + ":" + Boolean(within.length);
@@ -161,6 +176,7 @@ const Terrain = (() => {
       this.markers = markers;
       this.interactiveMarkers = interactiveMarkers;
       this.replayPoint = null;
+      this.comparisonPoint = null;
       const types = routeColors(pack);
       const background = pack
         ? '<defs><clipPath id="ridgeline-map-edge"><rect width="' + pack.width + '" height="' + pack.height + '"/></clipPath></defs>' +
@@ -168,16 +184,19 @@ const Terrain = (() => {
           layerOrder.map(kind => pack.paths[kind] ? '<path class="map-' + kind + '" d="' + pack.paths[kind] + '"/>' : "").join("") +
           '</g><g data-map-labels></g>'
         : '<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" vector-effect="non-scaling-stroke" fill="none" stroke="#33416b" stroke-width=".7"/></pattern></defs><rect x="-5000000" y="-5000000" width="10000000" height="10000000" fill="url(#grid)"/>';
-      const label = usable.length && (!pack || within.length)
+      const label = comparison ? "Two GPS routes on the same map" : usable.length && (!pack || within.length)
         ? "North-up GPS route with marked start and end" : pack ? "North-up ski terrain map" : "Empty route map";
-      const shape = within.length ? course(usable, allPositions, types, speedColors) : "";
+      const shape = comparison
+        ? comparisonCourse(usable, this.project.locate, "own") + comparisonCourse(comparison, this.project.locate, "guest")
+        : within.length ? course(usable, allPositions, types, speedColors) : "";
       const note = pack && usable.length && !within.length
         ? '<div class="map-notice">Route is outside this map. Use Track or import its area.</div>'
         : !pack && !usable.length ? '<div class="map-notice">Record a session to see your route.</div>' : "";
       const viewBox = this.camera.x + " " + this.camera.y + " " + this.camera.width + " " + this.camera.width / this.ratio;
       return '<section class="map-viewport ' + (pack ? 'is-terrain' : 'is-track') + '">' +
         '<svg class="map-drawing" viewBox="' + viewBox + '" role="img" aria-label="' + label + '">' + background +
-        '<g data-map-course>' + shape + '</g><circle class="map-replay-dot" visibility="hidden"/></svg>' +
+        '<g data-map-course>' + shape + '</g><circle class="map-replay-dot" visibility="hidden"/>' +
+        (comparison ? '<circle class="map-comparison-dot" visibility="hidden"/>' : '') + '</svg>' +
         '<div class="map-scale"><span></span><i></i></div>' +
         '<div class="map-compass" aria-label="North up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 14-6-3-6 3z" fill="#087db8"/><path d="m12 2 6 14-6-3z" fill="#abc7d4"/></svg><b>N</b></div>' +
         '<div class="map-zoom"><button class="map-expand" data-action="map-fullscreen" aria-label="Fullscreen map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button><button data-action="map-zoom-in" aria-label="Zoom in">+</button><button data-action="map-zoom-out" aria-label="Zoom out">−</button><button data-action="map-fit" aria-label="Fit map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button></div>' +
@@ -375,7 +394,7 @@ const Terrain = (() => {
         marks.innerHTML = '<circle class="map-start" cx="' + sx + '" cy="' + sy + '" r="' + r + '"/>' +
           '<circle class="map-end" cx="' + ex + '" cy="' + ey + '" r="' + r + '"/>' + numbered;
       }
-      this.showReplay(this.replayPoint);
+      this.showReplay(this.replayPoint, this.comparisonPoint);
     }
 
     setMarkers(markers) {
@@ -384,23 +403,30 @@ const Terrain = (() => {
     }
 
     centerReplay() {
-      if (!this.replayPoint || !this.hasOverlay) return;
-      const [x, y] = this.project.locate(this.replayPoint);
+      const point = this.replayPoint ?? this.comparisonPoint;
+      if (!point || !this.hasOverlay) return;
+      const [x, y] = this.project.locate(point);
       this.camera.x = x - this.camera.width / 2;
       this.camera.y = y - this.camera.width / (2 * this.ratio);
       this.update();
     }
 
-    showReplay(point) {
+    showReplay(point, comparison = null) {
       this.replayPoint = point;
-      const dot = this.drawing?.querySelector(".map-replay-dot");
+      this.comparisonPoint = comparison;
+      this.placeMarker(".map-replay-dot", point, 51);
+      this.placeMarker(".map-comparison-dot", comparison, 65);
+    }
+
+    placeMarker(selector, point, size) {
+      const dot = this.drawing?.querySelector(selector);
       if (!dot) return;
       dot.setAttribute("visibility", point && this.hasOverlay ? "visible" : "hidden");
       if (point && this.hasOverlay) {
         const [x, y] = this.project.locate(point);
         dot.setAttribute("cx", x);
         dot.setAttribute("cy", y);
-        dot.setAttribute("r", this.camera.width / 51);
+        dot.setAttribute("r", this.camera.width / size);
       }
     }
 

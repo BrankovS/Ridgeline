@@ -28,6 +28,7 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import androidx.media3.common.util.UnstableApi;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +45,7 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_MAP = 14;
     private static final int IMPORT_VIDEO = 15;
     private static final int SAVE_HUD_VIDEO = 16;
+    private static final int IMPORT_COMPARISON = 17;
     private static final String DASHBOARD = "file:///android_asset/index.html";
     private static final MapJobs MAP_JOBS = new MapJobs();
     private static final VideoExports VIDEO_EXPORTS = new VideoExports();
@@ -52,6 +54,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private Sessions sessions;
     private OfflineMaps offlineMaps;
+    private ComparisonRoutes comparisonRoutes;
     private SessionVideos videos;
     private String pendingVideoSession;
     private String pendingExport;
@@ -69,6 +72,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         sessions = new Sessions(this);
         offlineMaps = new OfflineMaps(this);
+        comparisonRoutes = new ComparisonRoutes(this);
         videos = new SessionVideos(this);
         if (state != null) pendingVideoSession = state.getString("videoSession");
         if (Build.VERSION.SDK_INT < 35) {
@@ -255,8 +259,40 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void readComparison(Uri source) {
+        new Thread(() -> {
+            try (var input = getContentResolver().openInputStream(source); var output = new ByteArrayOutputStream()) {
+                if (input == null) throw new IOException("Unable to open GPX file");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > ComparisonRoutes.MAX_BYTES) {
+                        runOnUiThread(() -> sendToPage("comparison-file-size"));
+                        return;
+                    }
+                    output.write(buffer, 0, count);
+                }
+                byte[] bytes = output.toByteArray();
+                boolean utf16 = bytes.length >= 2 && ((bytes[0] == (byte) 0xff && bytes[1] == (byte) 0xfe)
+                    || (bytes[0] == (byte) 0xfe && bytes[1] == (byte) 0xff));
+                String contents = new String(bytes, utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8);
+                runOnUiThread(() -> {
+                    if (web != null && !isDestroyed()) {
+                        web.evaluateJavascript("window.onComparisonFile?.(" + JSONObject.quote(contents) + ")", null);
+                    }
+                });
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> sendToPage("comparison-file-error"));
+            }
+        }, "GPX route import").start();
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode == IMPORT_COMPARISON) {
+            if (resultCode == RESULT_OK && result != null && result.getData() != null) readComparison(result.getData());
+            return;
+        }
         if (requestCode == IMPORT_VIDEO) {
             String session = pendingVideoSession;
             pendingVideoSession = null;
@@ -330,6 +366,34 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public void importComparisonRoute() {
+            runOnUiThread(() -> {
+                try {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    startActivityForResult(picker, IMPORT_COMPARISON);
+                } catch (ActivityNotFoundException error) {
+                    sendToPage("comparison-file-error");
+                }
+            });
+        }
+
+        @JavascriptInterface public String comparisonRoutes() { return comparisonRoutes.list().toString(); }
+
+        @JavascriptInterface public String comparisonRoute(String id) {
+            try { return comparisonRoutes.read(id).toString(); }
+            catch (IOException | JSONException | RuntimeException error) { return "{}"; }
+        }
+
+        @JavascriptInterface public boolean saveComparisonRoute(String id, String name, long start, String path) {
+            try { comparisonRoutes.save(id, name, start, path); return true; }
+            catch (IOException | JSONException | RuntimeException error) { return false; }
+        }
+
+        @JavascriptInterface public boolean deleteComparisonRoute(String id) {
+            try { comparisonRoutes.delete(id); return true; }
+            catch (IOException | RuntimeException error) { return false; }
+        }
+
         @JavascriptInterface public void shareRecap(String text) {
             if (text == null || text.trim().isEmpty() || text.length() > 2_000) return;
             runOnUiThread(() -> {

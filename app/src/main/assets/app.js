@@ -162,7 +162,7 @@ function dashboard(item, review = false) {
     '<div class="actions">' + (review ? button("View route", "primary", "map", "route") : primary) + completionAction + '</div>' +
     (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
       button("Runs & lifts", "secondary", "ski", "review-trips") + button("Altitude & speed", "secondary", "stats", "review-charts") + '</div>' : "") +
-    (review ? recapCard(item.start) : '') +
+    (review ? '<div class="support">' + button("Compare with GPX", "secondary", "map", "compare-open") + '</div>' + recapCard(item.start) : '') +
     (review ? (android && !item.sample ? '<div class="support session-tools">' +
       button("Edit run count", "secondary", "", "edit-runs") +
       (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") + '</div>' : "")
@@ -176,6 +176,7 @@ function sessionsPage() {
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + formatDate(item.start) + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
+    '<div class="comparison-entry">' + button("Compare routes", "secondary", "map", "compare-open") + '</div>' +
     (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
 }
 function statsPage() {
@@ -220,7 +221,7 @@ function loadTerrain(id) {
     .catch(() => mapCache.set(id, null))
     .finally(() => {
       pendingMaps.delete(id);
-      if (tab === "map" && id === mapArea) render();
+      if ((tab === "map" && id === mapArea) || tab === "compare") render();
     });
 }
 function selectMap(id) {
@@ -455,14 +456,21 @@ function render() {
   const focused = document.activeElement;
   const action = screen.contains(focused) ? focused.dataset.action : null;
   const id = action ? focused.dataset.id : null;
-  if (tab !== "map") setMapFullscreen(false);
+  if (tab !== "map" && tab !== "compare") setMapFullscreen(false);
   viewport.detach();
-  screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, stats: statsPage, settings: settingsPage }[tab]();
+  screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, compare: comparisonPage, stats: statsPage, settings: settingsPage }[tab]();
   if (tab === "map") {
     viewport.bind(screen.querySelector(".map-viewport"), routeMapPick);
     updateFullscreenButton();
     updateReplay();
     setPlaybackButton();
+  } else if (tab === "compare") {
+    const map = screen.querySelector(".map-viewport");
+    if (map) {
+      viewport.bind(map);
+      updateFullscreenButton();
+      paintComparison();
+    }
   }
   if (action) {
     const control = [...screen.querySelectorAll("[data-action]")].find(element => element.dataset.action === action && element.dataset.id === id);
@@ -470,9 +478,11 @@ function render() {
   }
   if (identity === tab) return;
   identity = tab;
-  tabs.innerHTML = Object.entries(pages).map(([key, [glyph, label]]) => '<button data-action="tab-' + key + '"' + (tab === key ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</button>').join("");
+  const highlighted = tab === "compare" ? "sessions" : tab;
+  tabs.innerHTML = Object.entries(pages).map(([key, [glyph, label]]) => '<button data-action="tab-' + key + '"' + (highlighted === key ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</button>').join("");
 }
 function navigate(page) {
+  stopComparison();
   stopReplay();
   replay.item = null;
   routeReturn = null;
@@ -557,6 +567,10 @@ function loadHistory() {
 }
 window.onRidgelineEvent = event => {
   if (handleVideoEvent(event)) return;
+  if (event === "comparison-file-size" || event === "comparison-file-error") {
+    notify(event === "comparison-file-size" ? "Choose a GPX file under 6 MB." : "Could not read the GPX file.");
+    return;
+  }
   if (typeof event === "string" && event.startsWith("map-imported:")) {
     mapCatalog = loadMapCatalog();
     selectMap(event.slice("map-imported:".length));
@@ -612,7 +626,7 @@ document.addEventListener("click", event => {
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if (action.startsWith("video-") && videoAction(action, current)) return;
-  if (reviewAction(action, current, control) || handleRecapAction(action, control)) return;
+  if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {
     case "units":
       settings.imperial = !settings.imperial;
