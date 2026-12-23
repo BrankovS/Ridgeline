@@ -72,7 +72,7 @@ function updateReplay() {
       const fieldNode = screen.querySelector('[data-replay-' + field + ']');
       if (fieldNode) fieldNode.textContent = text;
     };
-    read("clock", RouteReview.clock(replay.time) + " · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
+    read("clock", localMoment(replay.time) + " · Elapsed " + timeLabel((replay.time-first.t)/1000)+" · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
     read("duration", timeLabel((replay.time - first.t) / 1000) + " / " + timeLabel((last.t - first.t) / 1000));
     const covered = value(point.d - first.d, "distance");
     const distance = value(last.d - first.d, "distance");
@@ -98,7 +98,7 @@ function updateReplay() {
     }
     const label = dialog.querySelector("[data-chart-readout]");
     if (label) {
-      dialog.querySelector("[data-chart-time]").textContent = timeLabel((replay.time - start.t) / 1000);
+      dialog.querySelector("[data-chart-time]").textContent = localMoment(replay.time)+" · Elapsed "+timeLabel((replay.time - start.t) / 1000);
       const readings = point.gap ? ["No recorded point", "", "", ""] :
         [measured(point.alt, "height"), measured(point.speed, "speed"), measured(point.slope, "slope"), measured(point.g, "g")];
       label.classList.toggle("no-fix", Boolean(point.gap));

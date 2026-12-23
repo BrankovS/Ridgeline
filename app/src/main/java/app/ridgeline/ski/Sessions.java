@@ -247,6 +247,32 @@ final class Sessions {
         }
     }
 
+    boolean personal(String id,String expected,String hash,String label,JSONArray points) throws Exception {
+        synchronized(SAVED_FILES) {
+            JSONObject old=id.isEmpty()?null:original(id);
+            if(old!=null && (!old.has("id") || !expected.equals(old.optJSONArray("imports")+"")))return false;
+            if(points==null) {
+                if(old==null||!old.has("priorSession"))return false;
+                write(file(id),old.getJSONObject("priorSession"));
+                return true;
+            }
+            if(old!=null && (old.has("trim")||old.has("runRanges")||old.has("runOverride")||old.has("corrections")))return false;
+            if(!directory.isDirectory()&&!directory.mkdirs())return false;
+            JSONArray all=history();
+            for(int i=0;i<all.length();i++)if(all.getJSONObject(i).optString("imports").contains(hash))return false;
+            JSONObject result=Personal.calculate(points);
+            JSONArray imports=new JSONArray();
+            if(old!=null){
+                result.put("id",id).put("priorSession",old);
+                if(old.has("imports"))imports=new JSONArray(old.getJSONArray("imports").toString());
+                for(String k:new String[]{"weather","runMemories","activityName"})if(old.has(k))result.put(k,old.get(k));
+            }else result.put("activityName",label);
+            result.put("imports",imports.put(hash));
+            write(file(result.getString("id")),result);
+            return true;
+        }
+    }
+
     JSONArray history() {
         var entries = new ArrayList<JSONObject>();
         File[] files = directory.listFiles((dir, name) -> name.matches("[0-9a-f-]{36}\\.json"));
@@ -257,7 +283,7 @@ final class Sessions {
                 JSONObject data = session(name.substring(0, name.length() - 5));
                 SkiTime.addSummary(data);
                 data.remove("path");
-                data.remove("runMemories");
+                data.remove("runMemories");data.remove("priorSession");
                 if (data.has("id")) entries.add(data);
             } catch (IOException | JSONException error) {
                 android.util.Log.w("Ridgeline", "Unable to read a session", error);

@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private static final VideoExports VIDEO_EXPORTS = new VideoExports();
     private static final int BACKGROUND = Color.rgb(8, 20, 32);
     private FrameLayout root;
+    private android.webkit.ValueCallback<Uri[]> personalFiles;
     private WebView web;
     private Sessions sessions;
     private OfflineMaps offlineMaps;
@@ -124,6 +125,16 @@ public class MainActivity extends Activity {
     private void showDashboard() {
         root.removeAllViews();
         web = new WebView(this);
+        web.setWebChromeClient(new android.webkit.WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> callback, FileChooserParams params){
+                if(personalFiles!=null)return false;
+                personalFiles=callback;
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true), 401); }
+                catch(Exception e){personalFiles=null;return false;}
+                return true;
+            }
+        });
         web.setBackgroundColor(BACKGROUND);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -321,6 +332,18 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if(requestCode==401){
+            if(personalFiles!=null){
+                var files=android.webkit.WebChromeClient.FileChooserParams.parseResult(resultCode,result);
+                if(resultCode==RESULT_OK&&result!=null&&result.getClipData()!=null){
+                    var data=result.getClipData();
+                    files=new Uri[data.getItemCount()];
+                    for(int i=0;i<files.length;i++)files[i]=data.getItemAt(i).getUri();
+                }
+                personalFiles.onReceiveValue(files);personalFiles=null;
+            }
+            return;
+        }
         if (requestCode == EXPORT_MOVIE) {
             String name = pendingMovie;
             pendingMovie = null;
@@ -628,6 +651,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String snapshot() { return TrackingService.frame; }
+        @JavascriptInterface public String forecast(String path){
+            try {JSONObject data=Personal.calculate(new org.json.JSONArray(path));data.remove("path");return data.toString();}
+            catch(Exception e){return "null";}
+        }
+        @JavascriptInterface public boolean personal(String id,String previous,String hash,String label,String path){
+            try {
+                boolean ok=sessions.personal(id,previous,hash,label,path.isEmpty()?null:new org.json.JSONArray(path));
+                if(ok)SkiWidgets.refresh(MainActivity.this,true);
+                return ok;
+            }catch(Exception e){return false;}
+        }
         @JavascriptInterface public String history() { return sessions.history().toString(); }
         @JavascriptInterface public String sessionVideos(String session) {
             try { return videos.list(session).toString(); }

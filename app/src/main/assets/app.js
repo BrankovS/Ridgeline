@@ -160,7 +160,7 @@ function dayNumber(item) {
     .filter(date => date !== day);
   return 1 + new Set(earlierDays).size;
 }
-function titleFor(item) { return "Day " + dayNumber(item) + " · " + season(item.start); }
+function titleFor(item) { if(item.activityName)return Terrain.escape(item.activityName); return "Day " + dayNumber(item) + " · " + season(item.start); }
 function timeLabel(seconds) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(Math.floor(value)).padStart(2, "0")).join(":");
 }
@@ -251,21 +251,23 @@ function dashboard(item, review = false) {
       (!item.sample ? button("Delete session", "danger", "", "session-delete") : "")
     : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
       button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
+  const layout=html=>review?html:board(item,html);
   return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
     '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
     '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
-    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div><div class="grid">' +
+    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + layout('<div class="grid">' +
     readings.map(r => r.card).join("") + '</div>' +
     '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
-    '</div><div class="actions">' + (review ? button("View route", "primary", "map", "route") +
+    '</div>')+'<div class="actions">' + (review ? button("View route", "primary", "map", "route") +
       button("Runs & lifts", "secondary", "ski", "review-trips", item.path.length > 1 ? "" : "disabled") : primary + secondary) + '</div>' +
     (item.path.length > 1 ? profile(item) : "") +
-    disclosure("metrics", "Detailed stats & GPS", "stats",
-      '<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
+    (!review?button("Edit dashboard","secondary history-link","settings","studio"):"")+disclosure("metrics", "Detailed stats & GPS", "stats",
+      drawDeck(item,deck(item).map((_,k)=>[k,false,k===7]))+'<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
       formatCoordinate(item.lon, true) + '</div></div>' +
       (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
         (!review ? button("Runs & lifts", "secondary", "ski", "review-trips") : "") +
         button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "")) +
+    (review&&!item.sample?sessionLinks(item):"")+
     disclosure("tools", review ? "Session tools & sharing" : "Route & export", "share", tools);
 }
 function pageIntro(title, copy) {
@@ -276,7 +278,7 @@ function sessionsPage() {
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><span class="date-block"><b>'+new Date(item.start).getDate()+'</b>'+new Date(item.start).toLocaleDateString(undefined,{month:"short"})+'</span><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + new Date(item.start).getFullYear() + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
   return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
-    '<div class="comparison-entry">' + button("Holidays","secondary","sessions","holidays")+button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
+    button('Import GPX','secondary history-link','download','personal')+'<div class="comparison-entry">' + button("Holidays","secondary","sessions","holidays")+button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
     (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
 }
 function statsPage() {
@@ -890,6 +892,15 @@ document.addEventListener("click", event => {
   }
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if(action==="personal")return personalPick(selected);
+  if(action==="undo-import"){
+    if(confirm("Restore the complete pre-merge session? Later edits will be lost.")&&android.personal(selected.id,JSON.stringify(selected.imports),"","","")){
+      loadHistory();navigate("sessions",openSession(history.find(h=>h.id===selected.id)))
+    }
+    return;
+  }
+  if(action==="holiday-return")return holidayDetail(readLocal(tripKey,[]),+control.dataset.id);
+  if(action==="studio")return studio();
   if(action==="holidays") return holidayList();
   if(action==="group-report") return groupPicker();
   if(action==="day-timeline") return dayTimeline(current);

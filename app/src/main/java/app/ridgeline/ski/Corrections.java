@@ -13,6 +13,7 @@ final class Corrections {
         if (trim == null && (ops == null || ops.length()==0)) return data;
         JSONObject result = Tracker.trimmed(data, trim == null ? 0 : trim.getLong(0),
             trim == null ? Long.MAX_VALUE : trim.getLong(1));
+        for(String k:new String[]{"imports","activityName"})if(data.has(k))result.put(k,data.get(k));
         result.put("weather", data.optJSONObject("weather"));
         result.put("editCount", ops == null ? 0 : ops.length());
         return result;

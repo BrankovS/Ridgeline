@@ -36,6 +36,8 @@ function openTrim(item) {
     const zero = points[0].t, duration = points.at(-1).t - zero;
     dialog.querySelector("#trim-readout").textContent = timeLabel((a.t - zero) / 1000) + " to " +
       timeLabel((b.t - zero) / 1000) + " from first GPS point · " + measured(b.d - a.d, "distance") + " kept";
+    const fmt=(l,r)=>localMoment(l.t)+" – "+localMoment(r.t)+" · "+timeLabel((r.t-l.t)/1000);
+    dialog.querySelector("#trim-readout").innerHTML+="<br>Original · "+fmt(points[0],points.at(-1))+"<br>Keep · "+fmt(a,b)+"<br>Removed · "+timeLabel((duration-b.t+a.t)/1000)+routeSketch([points,points.slice(start.valueAsNumber,end.valueAsNumber+1)]);
     for (const [name, point] of [["start", a], ["end", b]]) {
       const cursor = graph?.querySelector("[data-trim-" + name + "]");
       const x = 39 + 295 * (point.t - zero) / duration;
@@ -43,6 +45,14 @@ function openTrim(item) {
       cursor?.setAttribute("x2", x);
     }
   };
+  for(const slider of [start,end]){
+    const steps=document.createElement("div");steps.className="review-links";
+    for(const delta of [-1,1]){
+      const b=document.createElement("button");b.className="secondary";b.textContent=delta<0?"−1 point":"+1 point";
+      b.onclick=()=>{slider.value=slider.valueAsNumber+delta;slider.dispatchEvent(new Event("input"))};steps.append(b)
+    }
+    slider.parentElement.after(steps)
+  }
   start.addEventListener("input", update);
   end.addEventListener("input", update);
   update();

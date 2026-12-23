@@ -379,6 +379,8 @@ final class Tracker {
         }
     }
 
+    void segment() { flush(); resetSignal(); }
+
     void flush() {
         while (!pending.isEmpty()) commit(pending.removeFirst());
     }
