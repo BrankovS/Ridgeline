@@ -157,10 +157,12 @@ function value(number, measure, places) {
 function unit(measure) { return measures[measure][settings.imperial ? 3 : 2]; }
 function metric(label, symbol, number, measure, firstLabel, firstValue, secondLabel, secondValue) {
   const alternate = measures[measure][settings.imperial ? 2 : 3];
-  return '<section class="metric"><h2 class="metric-title">' + icon(symbol) + label +
+  const card = '<section class="metric"><h2 class="metric-title">' + icon(symbol) + label +
     '</h2><div class="reading"><strong>' + value(number, measure) + '</strong><button class="units" data-action="units" aria-label="Switch measurement units"><span>' + alternate + '</span><span>' + unit(measure) +
-    '</span></button></div><div class="metric-detail"><div><span>' + firstLabel + '</span><strong>' + firstValue +
-    '</strong></div><div><span>' + secondLabel + '</span><strong>' + secondValue + '</strong></div></div></section>';
+    '</span></button></div></section>';
+  const breakdown = '<div class="breakdown"><h3>' + label + ' · ' + unit(measure) + '</h3><div class="metric-detail"><div><span>' + firstLabel + '</span><strong>' + firstValue +
+    '</strong></div><div><span>' + secondLabel + '</span><strong>' + secondValue + '</strong></div></div></div>';
+  return { card, breakdown };
 }
 function mini(label, symbol, number, action) {
   return '<section class="mini"><h2 class="mini-label">' + (symbol ? icon(symbol) : '') + label +
@@ -174,6 +176,16 @@ function profile(item) {
   return RouteReview.chart(RouteReview.route(item).points, "alt", "d");
 }
 function runCount(item) { return item.runOverride ?? item.runRanges?.length ?? item.runs; }
+// Keep disclosures open across GPS refreshes without persisting them across pages.
+function disclosure(id, title, glyph, content, expanded = false) {
+  return '<section class="fold">' + button(icon(glyph) + '<span>' + title + '</span>' + icon("chevron"),
+    "fold-toggle", "", "disclose", 'data-id="' + id + '" aria-controls="' + id + '" aria-expanded="' + expanded + '"') +
+    '<div class="fold-body" id="' + id + '"' + (expanded ? "" : " hidden") + '>' + content + '</div></section>';
+}
+function setDisclosure(control, open) {
+  control.setAttribute("aria-expanded", String(open));
+  document.getElementById(control.dataset.id).hidden = !open;
+}
 function dashboard(item, review = false) {
   const current = item.status;
   const automatic = review ? item.autoPause ?? true : settings.auto;
@@ -182,33 +194,43 @@ function dashboard(item, review = false) {
     ? metric("Max altitude", "mountain", item.maxAlt, "height", "Min", value(item.minAlt, "height"),
       "Range", value(Number.isFinite(item.maxAlt) && Number.isFinite(item.minAlt) ? item.maxAlt - item.minAlt : null, "height"))
     : metric("Altitude", "mountain", item.altitude ?? item.path.at(-1)?.alt, "height", "Max", value(item.maxAlt, "height"), "Min", value(item.minAlt, "height"));
+  const readings = [
+    metric("Max speed", "speed", item.maxSpeed, "speed", "Ski avg", value(item.skiAvg, "speed"), "Trip avg", value(item.avg, "speed")),
+    metric("Ski distance", "distance", item.ski, "distance", "Ascent", value(item.up, "distance"), "Total", value(item.total, "distance")),
+    metric("Ski vertical", "vertical", item.descent, "height", "Ascent", value(item.climb, "height"), "Total", value(item.climb + item.descent, "height")),
+    altitude
+  ];
   const statuses = { idle: "Ready to track", waiting: "Waiting for GPS", ready: "Tracking · finding direction", ski: "Recording descent", lift: settings.auto ? "Lift detected · ski stats paused" : "Tracking uphill movement", flat: "Tracking · waiting for descent", paused: "Recording paused", example: "Sample descent", finished: "Saved session" };
   const tracked = !review && !["idle", "example"].includes(current);
   const primary = tracked && current !== "paused" ? button("Pause tracking", "primary", "pause", "pause") : button(current === "paused" ? "Resume tracking" : "Start tracking", "primary", "play", current === "paused" ? "resume" : "start");
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
-  const completionAction = review ? button("Export GPX", "secondary", "share", "export") : secondary;
+  const tools = review
+    ? '<div class="tool-list">' + button("Export GPX", "secondary", "share", "export") +
+      button("Compare with GPX", "secondary", "compare", "compare-open") +
+      (!item.sample ? button("Share summary card", "secondary", "share", "summary-card") : "") +
+      (android && !item.sample ? button("Edit run count", "secondary", "runs", "edit-runs") +
+        (android.trimSession && item.path.length > 1 ? button("Trim recording", "secondary", "timer", "trim-open") : "") +
+        (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") : "") +
+      '</div>' + recapCard(item.start) +
+      (!item.sample ? button("Delete session", "danger", "", "session-delete") : "")
+    : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
+      button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
   return '<header class="topbar"><button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
     '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
     '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
     '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div><div class="grid">' +
-    metric("Max speed", "speed", item.maxSpeed, "speed", "Ski avg", value(item.skiAvg, "speed"), "Trip avg", value(item.avg, "speed")) +
-    metric("Ski distance", "distance", item.ski, "distance", "Ascent", value(item.up, "distance"), "Total", value(item.total, "distance")) +
-    metric("Ski vertical", "vertical", item.descent, "height", "Ascent", value(item.climb, "height"), "Total", value(item.climb + item.descent, "height")) +
-    altitude + '</div>' +
+    readings.map(r => r.card).join("") + '</div>' +
     '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
-    '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' + formatCoordinate(item.lon, true) + '</div></div>' + profile(item) +
-    '<div class="actions">' + (review ? button("View route", "primary", "map", "route") : primary) + completionAction + '</div>' +
-    (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
-      button("Runs & lifts", "secondary", "ski", "review-trips") + button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "") +
-    (review && !item.sample ? '<div class="support session-tools">' +
-      (android?.trimSession && item.path.length > 1 ? button("Trim recording", "secondary", "", "trim-open") : "") +
-      button("Share summary card", "secondary", "share", "summary-card") +
-      button("Delete session", "danger", "", "session-delete") + '</div>' : "") +
-    (review ? '<div class="support">' + button("Compare with GPX", "secondary", "compare", "compare-open") + '</div>' + recapCard(item.start) : '') +
-    (review ? (android && !item.sample ? '<div class="support session-tools">' +
-      button("Edit run count", "secondary", "", "edit-runs") +
-      (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") + '</div>' : "")
-      : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") + button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>');
+    '</div><div class="actions">' + (review ? button("View route", "primary", "map", "route") +
+      button("Runs & lifts", "secondary", "ski", "review-trips", item.path.length > 1 ? "" : "disabled") : primary + secondary) + '</div>' +
+    (item.path.length > 1 ? profile(item) : "") +
+    disclosure("metrics", "Detailed stats & GPS", "stats",
+      '<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
+      formatCoordinate(item.lon, true) + '</div></div>' +
+      (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
+        (!review ? button("Runs & lifts", "secondary", "ski", "review-trips") : "") +
+        button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "")) +
+    disclosure("tools", review ? "Session tools & sharing" : "Route & export", "share", tools);
 }
 function pageIntro(title, copy) {
   return '<h1 class="page-title">' + title + '</h1><p class="page-copy">' + copy + '</p>';
@@ -226,14 +248,20 @@ function statsPage() {
   const sum = key => saved.reduce((accumulator, item) => accumulator + (item[key] ?? 0), 0);
   const maximum = key => saved.reduce((result, item) => Number.isFinite(item[key]) ? Math.max(result, item[key]) : result, -Infinity);
   const tile = (label, metricValue) => '<section class="surface stat-tile"><p>' + label + '</p><strong>' + metricValue + '</strong></section>';
-  return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") +
-    button("Resort & piste history", "secondary", "map", "piste-history") + recapCard() + '<div class="grid">' +
+  return '<h1 class="page-title">Lifetime stats</h1>' +
+    '<div class="stats-switch" role="group" aria-label="Statistics">' +
+    button("Overview", "", "", "stats-view", 'data-id="overview" aria-pressed="true"') +
+    button("Records", "", "", "stats-view", 'data-id="records" aria-pressed="false"') + '</div>' +
+    '<div id="overview"><div class="grid stats-grid">' +
     tile("Sessions", saved.length) + tile("Downhill runs", saved.reduce((total, item) => total + runCount(item), 0)) +
     tile("Ski distance", value(sum("ski"), "distance") + " " + unit("distance")) + tile("Vertical descent", value(sum("descent"), "height") + " " + unit("height")) +
     tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Moving ski time", timeLabel(saved.reduce((seconds, item) => seconds + skiSeconds(item), 0))) +
+    '</div>' + disclosure("totals", "More totals & time", "clock", '<div class="grid stats-grid">' +
     tile("Recorded time", timeLabel(sum("elapsed"))) +
     tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
-    '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>' + personalRecords();
+    '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>') +
+    recapCard() + button("Resort & piste history", "secondary history-link", "map", "piste-history") +
+    '</div><div id="records" hidden>' + personalRecords() + '</div>';
 }
 function openSession(entry) {
   if (!entry || !android || entry.sample) return entry;
@@ -467,7 +495,14 @@ function mapPage() {
   const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + !terrainLayer + '"');
   return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
     '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
-    button("Download map", "secondary map-import", "download", "map-download-open") + '</header>' +
+    '</header>' + disclosure("offline", "Offline maps & GPX", "download",
+    '<div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
+    '</select></div>' +
+    '<div class="map-footer">' + button("Download map", "secondary map-import", "download", "map-download-open") +
+    (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
+    button("Import map", "secondary", "", "map-import") +
+    (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
+    '</div>') +
     '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
     '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
     '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
@@ -475,21 +510,16 @@ function mapPage() {
       browsing ? [] : replayMarkers(item, points), mapSpeedColors, !videoSync, null,
       network ? { network, chosen: chosenSkiTrack } : null) + '</div>' +
     '<div class="map-bottom">' + (browsing ? directory : routeReplayControls(item)) +
-    (hasRoute ? mapRouteLegend(visiblePack) : "") +
+    (hasRoute ? disclosure("legend", "Route colours & legend", "speed", mapRouteLegend(visiblePack)) : "") +
     (browsing ? "" : videoMapControls(item)) +
     (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
       '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") + '</div>' : "") +
-    '</div></div><div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
-    '</select></div><div class="map-job-status" data-map-progress role="status">' +
+    '</div></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
     (browsing && visiblePack && !network.items.length && visiblePack.mappedFeatures !== false
       ? '<p class="map-job-status">No piste details in this pack. Download the area again for mapped numbers and connectors.</p>' : "") +
-    '<div class="map-footer">' +
-    (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
-    button("Import map", "secondary", "", "map-import") +
-    (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
-    (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "") + '</div>';
+    (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "");
 }
 function settingsPage() {
   return pageIntro("Settings", "Display and tracking preferences") +
@@ -546,8 +576,12 @@ function render() {
   const action = screen.contains(focused) ? focused.dataset.action : null;
   const id = action ? focused.dataset.id : null;
   if (tab !== "map" && tab !== "compare") setMapFullscreen(false);
+  const expanded = identity === tab ? [...screen.querySelectorAll('.fold-toggle[aria-expanded="true"]')].map(el => el.dataset.id) : [];
   viewport.detach();
   screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, compare: comparisonPage, stats: statsPage, settings: settingsPage }[tab]();
+  for (const toggle of screen.querySelectorAll(".fold-toggle")) {
+    if (expanded.includes(toggle.dataset.id)) setDisclosure(toggle, true);
+  }
   if (tab === "map") {
     viewport.bind(screen.querySelector(".map-viewport"), mapLayer === "pistes" ? null : routeMapPick, pickSkiTrack);
     updateFullscreenButton();
@@ -736,6 +770,15 @@ document.addEventListener("click", event => {
   if (extraAction(action, current, control)) return;
   if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {
+    case "disclose":
+      setDisclosure(control, control.getAttribute("aria-expanded") !== "true");
+      break;
+    case "stats-view":
+      for (const view of screen.querySelectorAll(".stats-switch button")) {
+        view.setAttribute("aria-pressed", String(view === control));
+        document.getElementById(view.dataset.id).hidden = view !== control;
+      }
+      break;
     case "units":
       settings.imperial = !settings.imperial;
       saveSettings();
