@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_hud_on">HUD aan</string>
+    <string name="video_hud_off">HUD uit</string>
+</resources>
