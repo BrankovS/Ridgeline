@@ -601,3 +601,13 @@ main, .row, .map-stage, .surface, .map-toolbar, .map-tab, .mini, .metric-detail 
 .history-list { display: grid; gap: 5px; margin-block: 6px; }
 .history-link { justify-content: flex-start; text-align: left; }
 .history-piste + .history-piste { border-top: 1px solid var(--edge); }
+
+.run-memory label { display: grid; gap: 6px; margin-bottom: 8px; }
+.run-memory textarea { width: 100%; padding: 9px; font: inherit; color: var(--text); background: var(--panel-raised);
+  border: 1px solid var(--edge); border-radius: 8px; resize: vertical; }
+.memory-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 12px; }
+.memory-gallery figure { margin: 0; min-width: 0; }
+.memory-image { display: block; width: 100%; padding: 0; background: transparent; border: 0; }
+.memory-image img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
+.memory-gallery figure > .secondary { width: 100%; margin-top: 4px; padding-inline: 5px; }
+.run-photo-full { display: block; width: 100%; max-height: 65dvh; object-fit: contain; margin-bottom: 8px; }

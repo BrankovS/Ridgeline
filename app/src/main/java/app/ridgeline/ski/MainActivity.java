@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private static final int IMPORT_COMPARISON = 17;
     private static final int EXPORT_BACKUP = 18;
     private static final int IMPORT_BACKUP = 19;
+    private static final int IMPORT_RUN_PHOTO = 20;
     private static final String DASHBOARD = "file:///android_asset/index.html";
     private static final MapJobs MAP_JOBS = new MapJobs();
     private static final VideoExports VIDEO_EXPORTS = new VideoExports();
@@ -59,6 +60,8 @@ public class MainActivity extends Activity {
     private ComparisonRoutes comparisonRoutes;
     private SessionVideos videos;
     private String pendingVideoSession;
+    private String pendingPhotoSession;
+    private long pendingPhotoAnchor;
     private String pendingExport;
     private boolean mapFullscreen;
     private int normalSystemUi;
@@ -76,7 +79,11 @@ public class MainActivity extends Activity {
         offlineMaps = new OfflineMaps(this);
         comparisonRoutes = new ComparisonRoutes(this);
         videos = new SessionVideos(this);
-        if (state != null) pendingVideoSession = state.getString("videoSession");
+        if (state != null) {
+            pendingVideoSession = state.getString("videoSession");
+            pendingPhotoSession = state.getString("photoSession");
+            pendingPhotoAnchor = state.getLong("photoAnchor");
+        }
         if (Build.VERSION.SDK_INT < 35) {
             getWindow().setStatusBarColor(BACKGROUND);
             getWindow().setNavigationBarColor(BACKGROUND);
@@ -102,6 +109,8 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("videoSession", pendingVideoSession);
+        state.putString("photoSession", pendingPhotoSession);
+        state.putLong("photoAnchor", pendingPhotoAnchor);
     }
 
     private void showDashboard() {
@@ -294,6 +303,24 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode == IMPORT_RUN_PHOTO) {
+            String id = pendingPhotoSession;
+            long anchor = pendingPhotoAnchor;
+            pendingPhotoSession = null;
+            if (id == null || resultCode != RESULT_OK || result == null || result.getData() == null) return;
+            Uri source = result.getData();
+            new Thread(() -> {
+                boolean saved = false;
+                try {
+                    saved = sessions.updateMemory(id, anchor, null, RunPhoto.read(getContentResolver(), source), null);
+                } catch (IOException | JSONException | RuntimeException error) {
+                    android.util.Log.w("Ridgeline", "Unable to save run photo", error);
+                }
+                String event = saved ? "run-photo-added:" + id : "run-photo-error";
+                runOnUiThread(() -> sendToPage(event));
+            }, "Ridgeline run photo").start();
+            return;
+        }
         if (requestCode == EXPORT_BACKUP || requestCode == IMPORT_BACKUP) {
             if (resultCode != RESULT_OK || result == null || result.getData() == null) return;
             Uri uri = result.getData();
@@ -633,9 +660,62 @@ public class MainActivity extends Activity {
                 JSONObject saved = sessions.session(id);
                 SkiTime.addSummary(saved);
                 Tracker.addChartSlopes(saved);
+                saved.remove("runMemories");
                 return saved.toString();
             }
             catch (IOException | JSONException error) { return "{}"; }
+        }
+
+        @JavascriptInterface public String trimSource(String id) {
+            try {
+                JSONObject source = sessions.original(id);
+                return new JSONObject().put("path", source.optJSONArray("path")).toString();
+            } catch (IOException | JSONException error) { return "{}"; }
+        }
+
+        @JavascriptInterface public boolean trimSession(String id, long from, long to) {
+            try {
+                if (!sessions.trim(id, from, to)) return false;
+                SkiWidgets.refresh(MainActivity.this, true);
+                return true;
+            } catch (IOException | JSONException error) { return false; }
+        }
+
+        @JavascriptInterface public String runMemories(String id, long from, long to) {
+            try {
+                JSONArray entries = sessions.memories(id), result = new JSONArray();
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject entry = entries.getJSONObject(i);
+                    long anchor = entry.getLong("anchor");
+                    if (anchor >= from && anchor < to) result.put(entry);
+                }
+                return result.toString();
+            } catch (IOException | JSONException error) { return "[]"; }
+        }
+
+        @JavascriptInterface public boolean saveRunNote(String id, long anchor, String note) {
+            try { return sessions.updateMemory(id, anchor, note, null, null); }
+            catch (IOException | JSONException error) { return false; }
+        }
+
+        @JavascriptInterface public boolean removeRunPhoto(String id, long anchor, String photo) {
+            try { return sessions.updateMemory(id, anchor, null, null, photo); }
+            catch (IOException | JSONException error) { return false; }
+        }
+
+        @JavascriptInterface public void pickRunPhoto(String id, long anchor) {
+            runOnUiThread(() -> {
+                if (pendingPhotoSession != null) return;
+                pendingPhotoSession = id;
+                pendingPhotoAnchor = anchor;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/*"), IMPORT_RUN_PHOTO);
+                } catch (ActivityNotFoundException error) {
+                    pendingPhotoSession = null;
+                    sendToPage("run-photo-error");
+                }
+            });
         }
 
         @JavascriptInterface public boolean editRuns(String id, String json) {

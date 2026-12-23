@@ -293,7 +293,9 @@ function showTrip(index) {
     tripField("Max speed", measured(trip.speed, "speed")) +
     tripField("Start altitude", measured(from.alt, "height")) + tripField("End altitude", measured(to.alt, "height")) +
     '</dl><div class="review-links">' + button("All trips", "secondary", "back", "review-trips-back") +
-    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>' + controls);
+    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>' + controls +
+    (trip.kind === "ski" && reviewItem.status === "finished" && !reviewItem.sample && android?.runMemories
+      ? '<div class="support">' + button("Notes & photos", "secondary", "", "run-memories") + '</div>' : ""));
 }
 
 function chartInterval() {

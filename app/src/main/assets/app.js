@@ -201,6 +201,7 @@ function dashboard(item, review = false) {
     (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
       button("Runs & lifts", "secondary", "ski", "review-trips") + button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "") +
     (review && !item.sample ? '<div class="support session-tools">' +
+      (android?.trimSession && item.path.length > 1 ? button("Trim recording", "secondary", "", "trim-open") : "") +
       button("Share summary card", "secondary", "share", "summary-card") +
       button("Delete session", "danger", "", "session-delete") + '</div>' : "") +
     (review ? '<div class="support">' + button("Compare with GPX", "secondary", "compare", "compare-open") + '</div>' + recapCard(item.start) : '') +
@@ -656,7 +657,7 @@ function loadHistory() {
   if (android) history = JSON.parse(android.history());
 }
 window.onRidgelineEvent = event => {
-  if (handleExtraEvent(event) || handleVideoEvent(event)) return;
+  if (memoryEvent(event) || handleExtraEvent(event) || handleVideoEvent(event)) return;
   if (event === "comparison-file-size" || event === "comparison-file-error") {
     notify(event === "comparison-file-size" ? "Choose a GPX file under 6 MB." : "Could not read the GPX file.");
     return;

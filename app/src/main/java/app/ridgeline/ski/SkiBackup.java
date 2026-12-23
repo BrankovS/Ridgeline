@@ -21,7 +21,7 @@ final class SkiBackup {
         JSONArray entries = new JSONArray();
         JSONArray history = sessions.history();
         for (int i = 0; i < history.length(); i++) {
-            JSONObject item = sessions.session(history.getJSONObject(i).getString("id"));
+            JSONObject item = sessions.original(history.getJSONObject(i).getString("id"));
             if (item.has("id")) entries.put(item);
         }
         byte[] payload = new JSONObject().put("format", "ridgeline-backup-1")
@@ -76,6 +76,29 @@ final class SkiBackup {
         JSONArray edited = entry.optJSONArray("runRanges");
         if (entry.has("runRanges") && edited == null) throw new IOException("Invalid run edits");
         if (edited != null) Sessions.validateRanges(entry, edited);
+        JSONArray trim = entry.optJSONArray("trim");
+        if (entry.has("trim") && (trim == null || trim.length() != 2)) throw new IOException("Invalid trim");
+        if (trim != null) Sessions.validateTrim(entry, trim.getLong(0), trim.getLong(1));
+        JSONArray trimRuns = entry.optJSONArray("trimRunRanges");
+        if (trimRuns != null) Sessions.validateRanges(entry, trimRuns);
+        if (entry.has("trimRunOverride") && !(entry.opt("trimRunOverride") instanceof Number))
+            throw new IOException("Invalid trimmed run count");
+        JSONArray memories = entry.optJSONArray("runMemories");
+        if (entry.has("runMemories") && (memories == null || memories.length() > 200)) throw new IOException("Invalid notes");
+        int photoCount = 0;
+        if (memories != null) for (int i = 0; i < memories.length(); i++) {
+            JSONObject memory = memories.getJSONObject(i);
+            if (memory.getLong("anchor") <= 0 || memory.getString("note").length() > 2000) throw new IOException("Invalid note");
+            JSONArray photos = memory.getJSONArray("photos");
+            photoCount += photos.length();
+            if (photoCount > 12) throw new IOException("Too many photos");
+            for (int j = 0; j < photos.length(); j++) {
+                JSONObject photo = photos.getJSONObject(j);
+                String jpeg = photo.getString("jpeg");
+                if (!photo.getString("id").matches("[0-9a-f-]{36}") || jpeg.length() > 320_000 || !jpeg.startsWith("/9j/"))
+                    throw new IOException("Invalid photo");
+            }
+        }
         entry.remove("sample");
         long last = 0;
         for (int i = 0; i < path.length(); i++) {

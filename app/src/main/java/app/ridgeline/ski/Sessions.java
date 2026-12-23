@@ -45,6 +45,12 @@ final class Sessions {
     }
 
     JSONObject session(String id) throws IOException, JSONException {
+        JSONObject data = original(id);
+        JSONArray trim = data.optJSONArray("trim");
+        return trim == null ? data : Tracker.trimmed(data, trim.getLong(0), trim.getLong(1));
+    }
+
+    JSONObject original(String id) throws IOException, JSONException {
         if (id == null || !id.matches("[0-9a-f-]{36}")) throw new IOException("Invalid session identifier");
         synchronized (SAVED_FILES) {
             AtomicFile entry = file(id);
@@ -62,6 +68,84 @@ final class Sessions {
                 }
             }
             return data;
+        }
+    }
+
+    boolean trim(String id, long from, long to) throws IOException, JSONException {
+        synchronized (SAVED_FILES) {
+            JSONObject data = original(id);
+            if (!data.has("id")) return false;
+            if (from == 0 && to == 0) {
+                data.remove("trim");
+                data.remove("trimRunOverride");
+                data.remove("trimRunRanges");
+            } else {
+                validateTrim(data, from, to);
+                data.put("trim", new JSONArray().put(from).put(to));
+                data.remove("trimRunOverride");
+            }
+            write(file(id), data);
+            return true;
+        }
+    }
+
+    static void validateTrim(JSONObject data, long from, long to) throws IOException, JSONException {
+        validateRanges(data, new JSONArray().put(new JSONArray().put(from).put(to)));
+        JSONArray path = data.getJSONArray("path");
+        long prior = 0;
+        for (int i = 0; i < path.length(); i++) {
+            JSONObject point = path.getJSONObject(i);
+            long time = point.getLong("t");
+            if (time < from || time > to) continue;
+            if (prior > 0 && time > prior && time - prior <= 15000 && !point.optBoolean("break")) return;
+            prior = time;
+        }
+        throw new IOException("Keep at least one continuous recorded segment");
+    }
+
+    JSONArray memories(String id) throws JSONException, IOException {
+        JSONArray memories = original(id).optJSONArray("runMemories");
+        return memories == null ? new JSONArray() : memories;
+    }
+
+    boolean updateMemory(String id, long anchor, String note, String photo, String remove) throws JSONException, IOException {
+        synchronized (SAVED_FILES) {
+            JSONObject data = original(id);
+            if (!data.has("id") || (note != null && note.length() > 2000)) return false;
+            JSONArray path = data.getJSONArray("path");
+            boolean found = false;
+            for (int i = 0; i < path.length(); i++) found |= path.getJSONObject(i).getLong("t") == anchor;
+            if (!found) return false;
+            JSONArray all = data.optJSONArray("runMemories");
+            if (all == null) all = new JSONArray();
+            int index = 0, count = 0;
+            JSONObject memory = null;
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject current = all.getJSONObject(i);
+                count += current.getJSONArray("photos").length();
+                if (current.getLong("anchor") == anchor) { memory = current; index = i; }
+            }
+            if (memory == null) {
+                if (all.length() >= 200 || remove != null) return false;
+                memory = new JSONObject().put("anchor", anchor).put("note", "").put("photos", new JSONArray());
+                index = all.length();
+                all.put(memory);
+            }
+            JSONArray photos = memory.getJSONArray("photos");
+            if (photo != null) {
+                if (count >= 12 || !photo.startsWith("/9j/") || photo.length() > 320_000) return false;
+                photos.put(new JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("jpeg", photo));
+            }
+            if (remove != null) {
+                for (int i = photos.length() - 1; i >= 0; i--) {
+                    if (remove.equals(photos.getJSONObject(i).optString("id"))) photos.remove(i);
+                }
+            }
+            if (note != null) memory.put("note", note);
+            if (memory.getString("note").isEmpty() && photos.length() == 0) all.remove(index);
+            data.put("runMemories", all);
+            write(file(id), data);
+            return true;
         }
     }
 
@@ -99,12 +183,14 @@ final class Sessions {
 
     boolean editRuns(String id, JSONArray ranges) throws IOException, JSONException {
         synchronized (SAVED_FILES) {
-            JSONObject data = session(id);
+            JSONObject data = original(id);
             if (!data.has("id")) return false;
             validateRanges(data, ranges);
-            if (ranges.length() == 0) data.remove("runRanges");
-            else data.put("runRanges", ranges);
-            data.remove("runOverride");
+            boolean trimmed = data.has("trim");
+            String key = trimmed ? "trimRunRanges" : "runRanges";
+            if (!trimmed && ranges.length() == 0) data.remove(key);
+            else data.put(key, ranges);
+            data.remove(trimmed ? "trimRunOverride" : "runOverride");
             write(file(id), data);
             return true;
         }
@@ -129,10 +215,11 @@ final class Sessions {
     boolean setRunOverride(String id, int runs) throws IOException, JSONException {
         if (runs < -1 || runs > 999) return false;
         synchronized (SAVED_FILES) {
-            JSONObject data = session(id);
+            JSONObject data = original(id);
             if (!data.has("id")) return false;
-            if (runs < 0) data.remove("runOverride");
-            else data.put("runOverride", runs);
+            String key = data.has("trim") ? "trimRunOverride" : "runOverride";
+            if (runs < 0) data.remove(key);
+            else data.put(key, runs);
             write(file(id), data);
             return true;
         }
@@ -148,6 +235,7 @@ final class Sessions {
                 JSONObject data = session(name.substring(0, name.length() - 5));
                 SkiTime.addSummary(data);
                 data.remove("path");
+                data.remove("runMemories");
                 if (data.has("id")) entries.add(data);
             } catch (IOException | JSONException error) {
                 android.util.Log.w("Ridgeline", "Unable to read a session", error);

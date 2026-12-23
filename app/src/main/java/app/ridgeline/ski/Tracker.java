@@ -154,6 +154,69 @@ final class Tracker {
         return saved;
     }
 
+    static JSONObject trimmed(JSONObject original, long from, long to) throws JSONException {
+        Tracker trim = new Tracker(original.getLong("start"), 0, original.optBoolean("autoPause", true));
+        JSONArray path = original.getJSONArray("path");
+        Fix previous = null;
+        double previousDistance = 0;
+        long elapsed = 0;
+        for (int i = 0; i < path.length(); i++) {
+            JSONObject point = path.getJSONObject(i);
+            long time = point.getLong("t");
+            if (time < from || time > to || (previous != null && time <= previous.time)) continue;
+            double alt = point.optDouble("alt");
+            double distance = point.optDouble("d", previousDistance);
+            var fix = new Fix(point.getDouble("lat"), point.getDouble("lon"), alt, 0,
+                point.optDouble("speed"), time, time, point.optDouble("rawAlt", alt), point.optDouble("g"));
+            if (previous == null || point.optBoolean("break") || time - previous.time > MAX_GAP) {
+                trim.resetSignal();
+                trim.record(fix, "ready", Double.NaN);
+            } else {
+                long millis = time - previous.time;
+                double length = Math.max(0, distance - previousDistance);
+                double speed = point.optDouble("speed", length * 1000 / millis);
+                trim.mode = point.optString("mode", "flat");
+                trim.commitRecordedLeg(new Leg(previous, fix, length, Math.max(0, speed)));
+                elapsed += millis;
+            }
+            trim.latitude = fix.lat;
+            trim.longitude = fix.lon;
+            trim.altitude = alt;
+            trim.maxAlt = greater(trim.maxAlt, alt);
+            if (Double.isFinite(alt)) trim.minAlt = Double.isFinite(trim.minAlt) ? Math.min(trim.minAlt, alt) : alt;
+            previous = fix;
+            previousDistance = distance;
+        }
+        JSONObject view = trim.snapshot(elapsed, false).put("id", original.getString("id"))
+            .put("status", "finished").put("trim", original.getJSONArray("trim"));
+        if (original.has("trimRunOverride")) view.put("runOverride", original.get("trimRunOverride"));
+        JSONArray stored = original.optJSONArray("trimRunRanges");
+        if (stored == null) stored = original.optJSONArray("runRanges");
+        if (stored != null) {
+            JSONArray retained = new JSONArray();
+            JSONArray keptPath = view.getJSONArray("path");
+            int leg = 1;
+            for (int i = 0; i < stored.length(); i++) {
+                JSONArray range = stored.getJSONArray(i);
+                long first = Math.max(from, range.getLong(0)), last = Math.min(to, range.getLong(1));
+                if (first >= last) continue;
+                while (leg < keptPath.length()) {
+                    JSONObject point = keptPath.getJSONObject(leg);
+                    long time = point.getLong("t");
+                    if (time > last) break;
+                    JSONObject before = keptPath.getJSONObject(leg++ - 1);
+                    if (before.getLong("t") >= first && !point.optBoolean("break")
+                        && SKI.equals(point.optString("mode")) && point.getDouble("d") > before.getDouble("d")) {
+                        retained.put(new JSONArray().put(first).put(last));
+                        break;
+                    }
+                }
+            }
+            if (retained.length() > 0) view.put("runRanges", retained);
+        }
+        return view;
+    }
+
     static void addChartSlopes(JSONObject saved) throws JSONException {
         JSONArray points = saved.optJSONArray("path");
         if (points == null) return;
@@ -340,7 +403,10 @@ final class Tracker {
         double observed = first == null ? 0 : (last.tick - first.tick) / 1000.0;
         double localRise = nearStart == null ? Double.NaN : nearEnd.alt - nearStart.alt;
         mode = classify(leg, rise, localRise, observed, horizontal);
+        commitRecordedLeg(leg);
+    }
 
+    private void commitRecordedLeg(Leg leg) {
         total += leg.distance;
         boolean uphill = mode.equals(LIFT);
         boolean downhill = mode.equals(SKI);
