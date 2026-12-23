@@ -596,3 +596,8 @@ main, .row, .map-stage, .surface, .map-toolbar, .map-tab, .mini, .metric-detail 
 .record-entry b { text-align: right; color: var(--ice); }
 .record-badges { display: flex; gap: 6px; flex-wrap: wrap; }
 [data-review-chart] { touch-action: pan-y; cursor: crosshair; }
+
+.history-area summary, .history-piste summary { cursor: pointer; min-height: 36px; padding-block: 8px; overflow-wrap: anywhere; }
+.history-list { display: grid; gap: 5px; margin-block: 6px; }
+.history-link { justify-content: flex-start; text-align: left; }
+.history-piste + .history-piste { border-top: 1px solid var(--edge); }

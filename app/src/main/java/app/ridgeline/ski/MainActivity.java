@@ -638,8 +638,24 @@ public class MainActivity extends Activity {
             catch (IOException | JSONException error) { return "{}"; }
         }
 
+        @JavascriptInterface public boolean editRuns(String id, String json) {
+            if (json == null || json.length() > 100_000) return false;
+            try {
+                if (!sessions.editRuns(id, new JSONArray(json))) return false;
+                SkiWidgets.refresh(MainActivity.this, true);
+                return true;
+            } catch (IOException | JSONException error) {
+                android.util.Log.w("Ridgeline", "Unable to update run boundaries", error);
+                return false;
+            }
+        }
+
         @JavascriptInterface public boolean setSessionRuns(String id, int runs) {
-            try { return sessions.setRunOverride(id, runs); }
+            try {
+                if (!sessions.setRunOverride(id, runs)) return false;
+                SkiWidgets.refresh(MainActivity.this, true);
+                return true;
+            }
             catch (IOException | JSONException error) {
                 android.util.Log.w("Ridgeline", "Unable to save run count", error);
                 return false;

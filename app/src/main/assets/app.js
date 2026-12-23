@@ -173,7 +173,7 @@ function button(label, type, glyph, action, attrs = "") {
 function profile(item) {
   return RouteReview.chart(RouteReview.route(item).points, "alt", "d");
 }
-function runCount(item) { return item.runOverride ?? item.runs; }
+function runCount(item) { return item.runOverride ?? item.runRanges?.length ?? item.runs; }
 function dashboard(item, review = false) {
   const current = item.status;
   const automatic = review ? item.autoPause ?? true : settings.auto;
@@ -225,7 +225,8 @@ function statsPage() {
   const sum = key => saved.reduce((accumulator, item) => accumulator + (item[key] ?? 0), 0);
   const maximum = key => saved.reduce((result, item) => Number.isFinite(item[key]) ? Math.max(result, item[key]) : result, -Infinity);
   const tile = (label, metricValue) => '<section class="surface stat-tile"><p>' + label + '</p><strong>' + metricValue + '</strong></section>';
-  return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") + recapCard() + '<div class="grid">' +
+  return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") +
+    button("Resort & piste history", "secondary", "map", "piste-history") + recapCard() + '<div class="grid">' +
     tile("Sessions", saved.length) + tile("Downhill runs", saved.reduce((total, item) => total + runCount(item), 0)) +
     tile("Ski distance", value(sum("ski"), "distance") + " " + unit("distance")) + tile("Vertical descent", value(sum("descent"), "height") + " " + unit("height")) +
     tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Moving ski time", timeLabel(saved.reduce((seconds, item) => seconds + skiSeconds(item), 0))) +

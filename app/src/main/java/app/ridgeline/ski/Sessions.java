@@ -97,6 +97,35 @@ final class Sessions {
         }
     }
 
+    boolean editRuns(String id, JSONArray ranges) throws IOException, JSONException {
+        synchronized (SAVED_FILES) {
+            JSONObject data = session(id);
+            if (!data.has("id")) return false;
+            validateRanges(data, ranges);
+            if (ranges.length() == 0) data.remove("runRanges");
+            else data.put("runRanges", ranges);
+            data.remove("runOverride");
+            write(file(id), data);
+            return true;
+        }
+    }
+
+    static void validateRanges(JSONObject data, JSONArray ranges) throws IOException, JSONException {
+        if (ranges.length() > 2000) throw new IOException("Too many runs");
+        JSONArray path = data.getJSONArray("path");
+        var times = new java.util.HashSet<Long>();
+        for (int i = 0; i < path.length(); i++) times.add(path.getJSONObject(i).getLong("t"));
+        long after = 0;
+        for (int i = 0; i < ranges.length(); i++) {
+            JSONArray range = ranges.getJSONArray(i);
+            long start = range.getLong(0), end = range.getLong(1);
+            if (range.length() != 2 || start < after || end <= start || !times.contains(start) || !times.contains(end)) {
+                throw new IOException("Invalid run boundaries");
+            }
+            after = end;
+        }
+    }
+
     boolean setRunOverride(String id, int runs) throws IOException, JSONException {
         if (runs < -1 || runs > 999) return false;
         synchronized (SAVED_FILES) {

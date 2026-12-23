@@ -37,7 +37,8 @@ const RouteReview = (() => {
       const slope = Math.atan2(first.alt - current.alt, length) * 180 / Math.PI;
       if (slope >= 0 && slope <= 65) current.slope = slope;
     }
-    const parts = segments(points);
+    const detected = segments(points);
+    const parts = item.runRanges?.length ? applyRunRanges(points, detected, item.runRanges) : detected;
     const result = { points, parts };
     sources.set(item, result);
     return result;
@@ -105,6 +106,48 @@ const RouteReview = (() => {
     finish(run);
     finish(lift);
     return parts.sort((left, right) => left.from - right.from);
+  }
+
+  function applyRunRanges(points, detected, ranges) {
+    const indices = new Map(points.map((point, index) => [point.t, index]));
+    const edited = [];
+    let prior = 0;
+    for (const [start, end] of ranges) {
+      const from = indices.get(Number(start)), to = indices.get(Number(end));
+      if (from == null || to == null || from < prior || to <= from) return detected;
+      const run = editedRun(points, from, to);
+      if (!(run.distance > 0) || !(run.skiTime > 0)) return detected;
+      run.number = edited.length + 1;
+      edited.push(run);
+      prior = to;
+    }
+    return [...edited, ...detected.filter(trip => trip.kind === "lift")].sort((a, b) => a.from - b.from);
+  }
+
+  function editedRun(points, from, to) {
+    const run = { kind: "ski", from, to, distance: 0, skiTime: 0, speed: null, vertical: null, edited: true };
+    let high = -Infinity, drop = 0;
+    for (let i = from + 1; i <= to; i++) {
+      const a = points[i - 1], b = points[i];
+      if (b.split || b.mode === "lift") {
+        high = -Infinity;
+        drop = 0;
+        continue;
+      }
+      if (b.mode !== "ski" || b.d <= a.d) continue;
+      run.distance += b.d - a.d;
+      run.skiTime += (b.t - a.t) / 1000;
+      if (a.mode === "ski" && Number.isFinite(a.speed) && Number.isFinite(b.speed)) {
+        run.speed = Math.max(run.speed ?? 0, Math.min(a.speed, b.speed));
+      }
+      if (Number.isFinite(a.alt) && Number.isFinite(b.alt)) {
+        high = Math.max(high, a.alt, b.alt);
+        const nextDrop = Math.max(drop, high - b.alt);
+        run.vertical = (run.vertical ?? 0) + nextDrop - drop;
+        drop = nextDrop;
+      }
+    }
+    return run;
   }
 
   function at(points, time) {
@@ -206,5 +249,5 @@ const RouteReview = (() => {
       (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg></section>';
   }
 
-  return { route, at, chart, clock };
+  return { route, at, chart, clock, editedRun };
 })();

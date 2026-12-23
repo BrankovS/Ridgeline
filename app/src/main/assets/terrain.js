@@ -473,5 +473,5 @@ const Terrain = (() => {
     }
   }
 
-  return { Viewport, validate, escape, speedBands, routeColors };
+  return { Viewport, validate, escape, speedBands, routeColors, projection };
 })();

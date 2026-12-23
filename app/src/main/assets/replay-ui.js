@@ -244,6 +244,10 @@ function reviewDialog(title, body) {
 
 function tripField(label, text) { return '<div><dt>' + label + '</dt><dd>' + text + '</dd></div>'; }
 
+function canEditRuns(item) {
+  return item?.status === "finished" && !item.sample && (!android || Boolean(android.editRuns));
+}
+
 function showTrips(item) {
   if (!item) return;
   reviewItem = item;
@@ -266,6 +270,8 @@ function showTrips(item) {
   }).join("");
   reviewDialog("Runs & lifts", '<div class="map-switch review-filters" aria-label="Show trips">' + filters + '</div><div class="trip-list">' +
     (cards || '<p class="page-copy">No confirmed trips in this view.</p>') + '</div>' +
+    (canEditRuns(item) && item.runRanges?.length ? '<div class="support">' +
+      button("Reset run edits", "secondary", "", "reset-run-edits") + '</div>' : "") +
     (item.runOverride != null ? '<p class="page-copy">This list uses the recorded route. The session total was edited manually.</p>' : ""));
 }
 
@@ -275,6 +281,11 @@ function showTrip(index) {
   if (!reviewTrip) return;
   const trip = reviewTrip;
   const from = points[trip.from], to = points[trip.to];
+  const editable = trip.kind === "ski" && canEditRuns(reviewItem);
+  const next = parts.slice(index + 1).find(part => part.kind === "ski");
+  const controls = editable ? '<div class="support review-links">' +
+    (splitCandidates(points, trip).length ? button("Split run", "secondary", "", "split-run") : "") +
+    (next ? button("Merge with next run", "secondary", "", "merge-run") : "") + '</div>' : "";
   reviewDialog(tripName(trip), '<dl class="trip-details">' +
     tripField("Start time", RouteReview.clock(from.t)) + tripField("End time", RouteReview.clock(to.t)) +
     tripField("Duration", timeLabel((to.t - from.t) / 1000)) + tripField("Distance", measured(trip.distance, "distance")) +
@@ -282,7 +293,7 @@ function showTrip(index) {
     tripField("Max speed", measured(trip.speed, "speed")) +
     tripField("Start altitude", measured(from.alt, "height")) + tripField("End altitude", measured(to.alt, "height")) +
     '</dl><div class="review-links">' + button("All trips", "secondary", "back", "review-trips-back") +
-    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>');
+    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>' + controls);
 }
 
 function chartInterval() {

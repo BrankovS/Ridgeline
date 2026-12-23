@@ -168,6 +168,7 @@ function handleExtraEvent(event) {
 }
 
 function extraAction(action, item, control) {
+  if (runEditAction(action) || pisteHistoryAction(action, control)) return true;
   switch (action) {
     case "session-delete":
       modal("Delete this session?", Terrain.escape(titleFor(item) + " · " + formatDate(item.start)) +

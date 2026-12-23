@@ -73,7 +73,8 @@ public final class SkiWidgets {
             vertical += item.optDouble("descent", 0);
             distance += item.optDouble("ski", 0);
             speed = Math.max(speed, item.optDouble("maxSpeed", 0));
-            runs += item.optInt("runOverride", item.optInt("runs"));
+            JSONArray edited = item.optJSONArray("runRanges");
+            runs += item.optInt("runOverride", edited == null ? item.optInt("runs") : edited.length());
         }
         int[] colors = switch (prefs.optString("theme")) {
             case "twilight" -> new int[]{0xff201f3c, 0xffc4b5ff};
