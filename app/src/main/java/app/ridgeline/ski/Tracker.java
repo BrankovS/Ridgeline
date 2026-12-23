@@ -9,7 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Tracker {
-    private static final int METRICS_VERSION = 3;
+    private static final int METRICS_VERSION = 4;
     private static final long MAX_GAP = 15_000;
     private static final long FOLLOWING_WINDOW = 10_000;
     private static final long PRECEDING_WINDOW = 10_000;
@@ -40,7 +40,8 @@ final class Tracker {
     private double lastSkiSpeed = Double.NaN;
     private int runs;
     private boolean countedRun;
-    private boolean breakNext;
+    private boolean breakNext, afterPause;
+    private final java.util.Set<Long> pauseEnds = new java.util.HashSet<>();
     private boolean paused;
     private boolean auto;
     private String mode = "ready";
@@ -101,12 +102,14 @@ final class Tracker {
             for (int i = 0; i < points.length(); i++) {
                 JSONObject point = points.optJSONObject(i);
                 if (point == null) continue;
+                if (point.optBoolean("afterPause")) pauseEnds.add(point.optLong("t"));
                 route.add(new Recorded(point.optDouble("lat"), point.optDouble("lon"), point.optDouble("alt"),
                     point.optDouble("rawAlt", point.optDouble("alt")),
                     point.optDouble("d", 0), point.optLong("t"), point.optString("mode"), point.optBoolean("break"), point.optDouble("speed"), point.optDouble("g"), point.optBoolean("liftConfirmed")));
             }
         }
         breakNext = !route.isEmpty();
+        afterPause = true;
     }
 
     static Tracker restore(JSONObject saved, long tick, boolean auto) throws JSONException {
@@ -137,6 +140,7 @@ final class Tracker {
             if (point.optBoolean("break")) {
                 replay.flush();
                 replay.resetSignal();
+                replay.afterPause = point.optBoolean("afterPause");
             }
             double alt = point.optDouble("rawAlt", point.optDouble("alt"));
             hasElevation |= Double.isFinite(alt);
@@ -177,6 +181,7 @@ final class Tracker {
                 point.optDouble("speed"), time, time, point.optDouble("rawAlt", alt), point.optDouble("g"));
             if (previous == null || point.optBoolean("break") || time - previous.time > MAX_GAP) {
                 trim.resetSignal();
+                trim.afterPause = point.optBoolean("afterPause");
                 trim.record(fix, "ready", Double.NaN);
             } else {
                 long millis = time - previous.time;
@@ -279,6 +284,7 @@ final class Tracker {
         elapsedBefore = elapsedMillis(tick);
         paused = true;
         resetSignal();
+        afterPause = true;
     }
 
     void resume(long tick) {
@@ -439,41 +445,67 @@ final class Tracker {
     // A small rise alone is usually a roller. Look for a cable-like trajectory
     // over a continuous stretch, including shallow legs classified as flat.
     private void checkShortLift(Leg leg) {
-        if (SKI.equals(mode) || leg.seconds() > 6 || leg.distance <= 0 ||
-            !Double.isFinite(leg.from.alt) || !Double.isFinite(leg.to.alt) ||
-            leg.speed < 1.15 || leg.speed > 7.5) {
+        if (SKI.equals(mode) || leg.seconds() > 6 ||
+            !Double.isFinite(leg.from.alt) || !Double.isFinite(leg.to.alt)) {
             ascent.clear();
             return;
         }
         ascent.addLast(leg);
         while (leg.to.tick - ascent.getFirst().from.tick > 75_000) ascent.removeFirst();
         if (ascent.size() < 9) return;
-        Fix base = ascent.getFirst().from;
-        double seconds = (leg.to.tick - base.tick) / 1000.0;
-        double gain = leg.to.alt - base.alt;
-        if (seconds < 32 || gain < 12) return;
-        double length = 0, speedSum = 0, squares = 0, high = base.alt;
-        double middle = Double.NaN;
-        long midpoint = base.tick + (leg.to.tick - base.tick) / 2;
-        for (Leg sample : ascent) {
-            length += sample.distance;
-            speedSum += sample.speed * sample.seconds();
-            squares += sample.speed * sample.speed * sample.seconds();
-            high = Math.max(high, sample.to.alt);
-            if (sample.to.alt < high - 3) return;
-            if (sample.to.tick <= midpoint) middle = sample.to.alt;
+        // A slow tow can travel less than GPS uncertainty between fixes.
+        // Measure motion over longer chords so a missing Doppler reading or
+        // a single zero-distance fix does not reset the entire ascent.
+        Fix base = null;
+        double high = leg.to.alt;
+        int count = 0, blocks = 0;
+        double length = 0, slowest = Double.POSITIVE_INFINITY, fastest = 0;
+        double reported = 0, sumSquares = 0, duration = 0;
+        Fix end = leg.to;
+        var samples = ascent.descendingIterator();
+        while (samples.hasNext()) {
+            Leg sample = samples.next();
+            count++;
+            if (sample.from.alt > high + 3) return;
+            high = Math.max(high, sample.from.alt);
+            if (sample.speed > 0) {
+                duration += sample.seconds();
+                reported += sample.speed * sample.seconds();
+                sumSquares += sample.speed * sample.speed * sample.seconds();
+            }
+            double span = (end.tick - sample.from.tick) / 1000.0;
+            if (span < 10) continue;
+            double chord = distance(sample.from, end);
+            double speed = chord / span;
+            if (speed < 1.05 || speed > 7.5 || end.alt < sample.from.alt - 1.5) return;
+            slowest = Math.min(slowest, speed);
+            fastest = Math.max(fastest, speed);
+            if (fastest > slowest * 1.75) return;
+            length += chord;
+            blocks++;
+            end = sample.from;
+            double seconds = (leg.to.tick - end.tick) / 1000.0;
+            double gain = leg.to.alt - end.alt;
+            if (blocks < 3 || count < 9 || seconds < 32 || length < 75 || gain < 12) continue;
+            if (distance(end, leg.to) < .95 * length || gain < .045 * length ||
+                length / seconds < 1.5) return;
+            if (duration >= seconds * .7) {
+                double mean = reported / duration;
+                if (sumSquares / duration - mean * mean > .055 * mean * mean) return;
+            }
+            long mid = end.tick + (leg.to.tick - end.tick) / 2;
+            double middle = end.alt;
+            for (Leg part : ascent) if (part.to.tick <= mid) middle = part.to.alt;
+            if (middle - end.alt >= gain * .20 && leg.to.alt - middle >= gain * .20) {
+                base = end;
+                break;
+            }
         }
-        double mean = speedSum / seconds;
-        double chord = distance(base, leg.to);
-        // Reject turns, inconsistent GPS motion, isolated altitude steps and coasting.
-        if (length < 75 || chord < .92 * length || chord > 1.12 * length ||
-            gain < .045 * length || mean < 1.55 || Math.abs(length / seconds - mean) > mean * .22 ||
-            squares / seconds - mean * mean > .045 * mean * mean ||
-            !(middle - base.alt >= gain * .20 && leg.to.alt - middle >= gain * .20)) return;
+        if (base == null) return;
 
         // Only flat and uphill legs are eligible, so ski distance is unchanged.
         // Backfill the approach to confirmation for replay and lift distance.
-        for (int i = route.size() - ascent.size() + 1; i < route.size(); i++) {
+        for (int i = route.size() - count + 1; i < route.size(); i++) {
             Recorded point = route.get(i);
             if (!LIFT.equals(point.mode)) up += point.distance - route.get(i - 1).distance;
             route.set(i, point.asLift());
@@ -579,6 +611,8 @@ final class Tracker {
     }
 
     private void record(Fix fix, String kind, double speed) {
+        if (afterPause && breakNext) pauseEnds.add(fix.time);
+        afterPause = false;
         route.add(new Recorded(fix.lat, fix.lon, fix.alt, fix.rawAlt, total, fix.time, kind, breakNext, speed, fix.g, LIFT.equals(kind) && liftConfirmed));
         breakNext = false;
     }
@@ -619,6 +653,7 @@ final class Tracker {
             finite(entry, "g", point.g);
             if (!compact && point.rawAltitude != point.altitude) finite(entry, "rawAlt", point.rawAltitude);
             if (point.confirmed) entry.put("liftConfirmed", true);
+            if (point.split && pauseEnds.contains(point.time)) entry.put("afterPause", true);
             if (point.split) entry.put("break", true);
             points.put(entry);
         }

@@ -44,6 +44,41 @@ const RouteReview = (() => {
     return result;
   }
 
+  function displacement(a, b) {
+    const east = (b.lon - a.lon) * 111195 * Math.cos(a.lat * Math.PI / 180);
+    const north = (b.lat - a.lat) * 111195;
+    return { east, north, length: Math.hypot(east, north) };
+  }
+
+  function shortBreak(a, b) {
+    const dt = (b.t - a.t) / 1000;
+    return b.split && !b.afterPause && dt > 15 && dt <= 30 &&
+      Number.isFinite(a.alt) && Number.isFinite(b.alt) &&
+      Math.abs(b.alt - a.alt) <= dt * 5 && displacement(a, b).length <= dt * 35;
+  }
+
+  // Join only independently confirmed rides. Leave the raw split and all
+  // distances intact so scrubbing and GPX export still expose missing fixes.
+  function sameLift(points, left, right) {
+    if (left?.kind !== "lift" || right.kind !== "lift" || left.to >= right.from) return false;
+    const a = points[left.to], b = points[right.from];
+    if (b.t - a.t > 40000 || !(b.alt >= a.alt - 3)) return false;
+    let bridge;
+    for (let i = left.to + 1; i <= right.from; i++) {
+      const p = points[i];
+      if (p.mode === "ski") return false;
+      if (!p.split) continue;
+      const prev = points[i - 1];
+      if (bridge || !shortBreak(prev, p) || p.alt < prev.alt - 3) return false;
+      bridge = displacement(prev, p);
+      const speed = bridge.length * 1000 / (p.t - prev.t);
+      if (speed < .8 || speed > 10) return false;
+    }
+    const aligned = v => v.length >= 25 &&
+      v.east * bridge.east + v.north * bridge.north >= .85 * v.length * bridge.length;
+    return bridge && aligned(displacement(points[left.from], a)) && aligned(displacement(b, points[right.to]));
+  }
+
   function segments(points, nativeConfirmation) {
     const parts = [];
     let run = null, lift = null, liftConfirmed = false;
@@ -108,7 +143,24 @@ const RouteReview = (() => {
     }
     finish(run);
     finish(lift);
-    return parts.sort((left, right) => left.from - right.from);
+    const joined = [];
+    let number = 0;
+    for (const part of parts.sort((left, right) => left.from - right.from)) {
+      const previous = joined.at(-1);
+      if (sameLift(points, previous, part)) {
+        previous.to = part.to;
+        previous.distance += part.distance;
+        previous.skiTime += part.skiTime;
+        previous.high = Math.max(previous.high, part.high);
+        previous.low = Math.min(previous.low, part.low);
+        previous.vertical = previous.high - previous.low;
+        if (part.speed != null) previous.speed = Math.max(previous.speed ?? 0, part.speed);
+      } else {
+        if (part.kind === "lift") part.number = ++number;
+        joined.push(part);
+      }
+    }
+    return joined;
   }
 
   function applyRunRanges(points, detected, ranges) {
@@ -200,7 +252,12 @@ const RouteReview = (() => {
     const heading = '<div class="profile-head"><h2 class="chart-title">' + title + '</h2><span class="chart-unit">' + label + '</span></div>';
     const factor = measures[type][settings.imperial ? 1 : 0];
     const start = points[0]?.[axis], end = points.at(-1)?.[axis];
-    const sections = [];
+    const sections = [], gaps = [];
+    if (key === "alt") {
+      for (let i = 1; i < points.length; i++) {
+        if (shortBreak(points[i-1], points[i])) gaps.push([points[i-1], points[i]]);
+      }
+    }
     let segment = null, min = Infinity, max = -Infinity;
     for (const point of points) {
       if (point.split || !Number.isFinite(point[key])) segment = null;
@@ -236,6 +293,12 @@ const RouteReview = (() => {
     }
     const color = key === "alt" ? "#71e2ce" : "#f9be7e";
     const gradient = "profile-fill-" + type + (large ? "-detail" : "");
+    const connectors = gaps.map(([a,b]) =>
+      '<path class="profile-gap" d="M' + x(a[axis]) + ' ' + y(a.alt * factor) +
+      'L' + x(b[axis]) + ' ' + y(b.alt * factor) +
+      '" fill="none" stroke="#f9be7e" stroke-width="1.8" pathLength="10" stroke-dasharray="2 2">' +
+      '<title>' + Math.round((b.t - a.t)/1000) + ' s without samples</title></path>').join("");
+    const note = gaps.length ? '<div class="gap-key">Dashed line · missing GPS samples</div>' : "";
     const lines = sections.filter(section => section.length > 1).map(section => {
       const points = chartSamples(section, key, axis);
       const line = points.map(point => x(point[axis]).toFixed(1) + "," + y(point[key] * factor).toFixed(1)).join(" ");
@@ -248,8 +311,8 @@ const RouteReview = (() => {
       (large ? 'data-review-chart="' + axis + '"' : '') + '><defs><linearGradient id="' + gradient +
       '" x2="0%" y2="100%"><stop stop-color="' + color + '" stop-opacity=".36"/><stop offset="1" stop-color="' + color +
       '" stop-opacity=".025"/></linearGradient></defs><g stroke="#476477" stroke-opacity=".5" stroke-dasharray="3 4">' + grid.join("") +
-      '</g><path d="M39 10V' + bottom + 'H334" fill="none" stroke="#547184"/>' + lines +
-      (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg></section>';
+      '</g><path d="M39 10V' + bottom + 'H334" fill="none" stroke="#547184"/>' + lines + connectors +
+      (large ? '<line data-chart-cursor x1="39" x2="39" y1="10" y2="' + bottom + '" stroke="#fff" stroke-dasharray="3 2" visibility="hidden"/>' : '') + '</svg>' + note + '</section>';
   }
 
   return { route, at, chart, clock, editedRun };

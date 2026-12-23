@@ -779,3 +779,6 @@ dialog:has(.explore-body) .review-heading h2 { margin:0; font-size:min(6vw,calc(
 .lift-report h3 { font-size:calc(14px * var(--scale)); margin:16px 0 0; }
 .lift-row { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; margin:9px 0 3px; font-size:calc(13px * var(--scale)); }
 .lift-row b { color:var(--ice); }
+
+.gap-key { color: var(--muted); font-size: calc(11px * var(--scale)); padding: 2px 0 5px; }
+.gap-key::before { content: ""; display: inline-block; width: 18px; border-top: 2px dashed #f9be7e; margin: 0 6px 3px 0; }

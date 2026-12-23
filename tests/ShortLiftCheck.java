@@ -44,7 +44,29 @@ public final class ShortLiftCheck {
         if (actual != count) throw new AssertionError(name + " expected " + count + ", saw " + actual);
     }
 
+    private static void pauseCheck() throws Exception {
+        Tracker tracker = new Tracker(START, 0, true);
+        for (int i = 0; i < 60; i++) {
+            long t = i * 2000L + (i >= 30 ? 18000 : 0);
+            if (i == 30) {
+                tracker.pause(59000);
+                tracker.resume(77500);
+            }
+            tracker.accept(new Tracker.Fix(47 + t * .003 / 111195, 10, 1700 + t * .001, 3, 3, START + t, t));
+        }
+        tracker.flush();
+        JSONObject saved = tracker.snapshot(140000, false);
+        JSONObject restored = Tracker.restore(saved, 150000, true).snapshot(150000, false);
+        JSONObject replay = Tracker.recalculate(saved.put("metricsVersion", 3), true);
+        for (JSONObject data : new JSONObject[]{restored, replay}) {
+            JSONObject point = data.getJSONArray("path").getJSONObject(30);
+            if (!point.getBoolean("afterPause") || !point.getBoolean("break"))
+                throw new AssertionError("manual pause lost");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        pauseCheck();
         JSONObject day = new ShortLiftCheck().route("steady", 19, 76, 3, true);
         expect(day, 3, "short lift then ordinary lift");
         expect(new ShortLiftCheck().route("steady", 18, 44, 2.8, false), 2, "short tow");

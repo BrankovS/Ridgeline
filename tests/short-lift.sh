@@ -8,3 +8,4 @@ classes=build/short-lift
 mkdir -p "$classes"
 javac -cp "$json" -d "$classes" "$src"/{Tracker,DownhillGrade}.java tests/ShortLiftCheck.java
 java -cp "$classes:$json" app.ridgeline.ski.ShortLiftCheck | node tests/replay-short-lift.cjs
+node tests/lift-gaps.cjs
