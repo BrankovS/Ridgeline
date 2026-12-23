@@ -97,8 +97,13 @@ function updateReplay() {
       }
     }
     const label = dialog.querySelector("[data-chart-readout]");
-    if (label) label.textContent = timeLabel((replay.time - start.t) / 1000) + " · " + (point.gap ? "No recorded point" :
-      [measured(point.alt, "height"), measured(point.speed, "speed"), measured(point.slope, "slope"), measured(point.g, "g")].join(" · "));
+    if (label) {
+      dialog.querySelector("[data-chart-time]").textContent = timeLabel((replay.time - start.t) / 1000);
+      const readings = point.gap ? ["No recorded point", "", "", ""] :
+        [measured(point.alt, "height"), measured(point.speed, "speed"), measured(point.slope, "slope"), measured(point.g, "g")];
+      label.classList.toggle("no-fix", Boolean(point.gap));
+      readings.forEach((text, i) => { label.children[i].textContent = text; });
+    }
     const scrub = dialog.querySelector("#chart-position");
     if (scrub && start) scrub.value = replay.time - start.t;
   }
@@ -319,7 +324,7 @@ function showCharts(item, trip = null) {
   if (trip && (replay.time < all[trip.from].t || replay.time > all[trip.to].t)) replay.time = all[trip.from].t;
   const points = trip ? all.slice(trip.from, trip.to + 1) : all;
   reviewDialog("Session charts", '<div class="review-chart-meta"><span>' + (trip ? tripName(trip) + " · " : "") + formatDate(item.start) +
-    '</span><output data-chart-readout></output></div>' +
+    '</span><span data-chart-time></span><output data-chart-readout><span></span><span></span><span></span><span></span></output></div>' +
     '<label class="replay-scrub"><span class="sr-only">Chart position</span><input id="chart-position" type="range" min="0" max="' +
     Math.max(0, (points.at(-1)?.t ?? 0) - (points[0]?.t ?? 0)) + '"></label>' + RouteReview.chart(points, "alt", "t", true) +
     RouteReview.chart(points, "speed", "t", true) +

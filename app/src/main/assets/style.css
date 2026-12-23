@@ -299,7 +299,23 @@ dialog .review-heading h2 { font-size: calc(20px * var(--scale)); }
 .trip-details { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 12px; }
 .trip-details div { background: #192e41; padding: 8px; border-radius: 8px; }
 .trip-details dd { margin: 4px 0 0; font-weight: 720; }
-.review-chart-meta { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: calc(11px * var(--scale)); }
+dialog:has(.review-chart-meta) .review-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+dialog:has(.review-chart-meta) .review-heading h2 { margin:0; }
+.review-chart-meta {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; container-type:inline-size;
+  font-variant-numeric:tabular-nums; color:var(--muted); font-size:calc(12px * var(--scale)); line-height:1.4;
+}
+[data-chart-time] { color:var(--ice); font-weight:650; }
+[data-chart-readout] {
+  grid-column:1/-1; display:grid; grid-template-columns:27% 32% 21% 20%; white-space:nowrap;
+  font-size:min(3.55cqi,calc(12px * var(--scale))); color:var(--text); min-height:1.4em;
+}
+[data-chart-readout] span { text-align:center; }
+[data-chart-readout] span:first-child { text-align:left; }
+[data-chart-readout] span:last-child { text-align:right; }
+[data-chart-readout].no-fix span:first-child { grid-column:1/-1; color:var(--muted); }
+[data-chart-readout].no-fix span:empty { display:none; }
+#overview > .history-link + .history-link { margin-top:9px; }
 .review-chart svg { height: auto; display: block; cursor: crosshair; }
 .review-chart:last-of-type { margin-bottom: 9px; }
 
