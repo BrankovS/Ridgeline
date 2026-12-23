@@ -1,0 +1,98 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-archives-and-v1.38-to-v1.39]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo '328446585e468fc799a7239bf8251698cfc10d7914c58930704b0e4c15c6e759  Ridgeline-1.7.apk' | sha256sum -c -
+          if ! gh release view v1.7 >/dev/null 2>&1; then
+            gh release create v1.7 Ridgeline-1.7.apk --verify-tag --latest=false --title 'Ridgeline 1.7' --notes 'Archived Android build.'
+          fi
+          echo 'e7ea32c0f3e37bdcb34df216e2a3e1053b883ad1033cb3777262afb5ce47318b  Ridgeline-1.8.apk' | sha256sum -c -
+          if ! gh release view v1.8 >/dev/null 2>&1; then
+            gh release create v1.8 Ridgeline-1.8.apk --verify-tag --latest=false --title 'Ridgeline 1.8' --notes 'Archived Android build.'
+          fi
+          echo '6931c7fc69a666b2f64f9b9de76e60aec464e9e7c6aaa5923685e952a489b835  Ridgeline-1.9.apk' | sha256sum -c -
+          if ! gh release view v1.9 >/dev/null 2>&1; then
+            gh release create v1.9 Ridgeline-1.9.apk --verify-tag --latest=false --title 'Ridgeline 1.9' --notes 'Archived Android build.'
+          fi
+          echo '5ff2079b7ac69006144233f96d6076af8a7486fb9302b442a2ecc9bd30c38b40  Ridgeline-1.10.apk' | sha256sum -c -
+          if ! gh release view v1.10 >/dev/null 2>&1; then
+            gh release create v1.10 Ridgeline-1.10.apk --verify-tag --latest=false --title 'Ridgeline 1.10' --notes 'Archived Android build.'
+          fi
+          echo '414c08394f5fc27ac8824f10625f8af0f87305300a2a9fd199d7e3f9bc52e546  Ridgeline-1.11.apk' | sha256sum -c -
+          if ! gh release view v1.11 >/dev/null 2>&1; then
+            gh release create v1.11 Ridgeline-1.11.apk --verify-tag --latest=false --title 'Ridgeline 1.11' --notes 'Archived Android build.'
+          fi
+          echo 'b674d799d1f8c383e6d9c5b1bd888eaf2ee5bcf7dbfa753b076092a7eb89e8ce  Ridgeline-1.12.apk' | sha256sum -c -
+          if ! gh release view v1.12 >/dev/null 2>&1; then
+            gh release create v1.12 Ridgeline-1.12.apk --verify-tag --latest=false --title 'Ridgeline 1.12' --notes 'Archived Android build.'
+          fi
+          echo 'e34761357ada5ad69adabae310b62b409b97f846371f8c15bc34a00e22f84a43  Ridgeline-1.13.apk' | sha256sum -c -
+          if ! gh release view v1.13 >/dev/null 2>&1; then
+            gh release create v1.13 Ridgeline-1.13.apk --verify-tag --latest=false --title 'Ridgeline 1.13' --notes 'Archived Android build.'
+          fi
+          echo '8ef3b328da1cd2432cc42befc3aa14024f2fc5f456f486a122dfc9c81ca8f7be  Ridgeline-1.14.apk' | sha256sum -c -
+          if ! gh release view v1.14 >/dev/null 2>&1; then
+            gh release create v1.14 Ridgeline-1.14.apk --verify-tag --latest=false --title 'Ridgeline 1.14' --notes 'Archived Android build.'
+          fi
+          echo '6a86a8f4730c8eb1c901ee82c3a86fef66a9097208d8badd7c317064e2bad368  Ridgeline-1.15.apk' | sha256sum -c -
+          if ! gh release view v1.15 >/dev/null 2>&1; then
+            gh release create v1.15 Ridgeline-1.15.apk --verify-tag --latest=false --title 'Ridgeline 1.15' --notes 'Archived Android build.'
+          fi
+          echo 'dca3386f80cfc2be29037464f7b718ec57284a1b14ed09ec675060e38394f732  Ridgeline-1.16.apk' | sha256sum -c -
+          if ! gh release view v1.16 >/dev/null 2>&1; then
+            gh release create v1.16 Ridgeline-1.16.apk --verify-tag --latest=false --title 'Ridgeline 1.16' --notes 'Archived Android build.'
+          fi
+          echo '34f50dfd5fed81f14329ca508cde4c767d6348113905da05b896bde77e21af28  Ridgeline-1.17.apk' | sha256sum -c -
+          if ! gh release view v1.17 >/dev/null 2>&1; then
+            gh release create v1.17 Ridgeline-1.17.apk --verify-tag --latest=false --title 'Ridgeline 1.17' --notes 'Archived Android build.'
+          fi
+          echo '6ebc2cf47d765e24558652c2223a029b25412301b1d749c1cba5601361250e1d  Ridgeline-1.18.apk' | sha256sum -c -
+          if ! gh release view v1.18 >/dev/null 2>&1; then
+            gh release create v1.18 Ridgeline-1.18.apk --verify-tag --latest=false --title 'Ridgeline 1.18' --notes 'Archived Android build.'
+          fi
+          echo '6ce6fba9890eb2fa3084d45d33b07959390706aa6d62edf533522b8ebbf8b5b7  Ridgeline-1.19.apk' | sha256sum -c -
+          if ! gh release view v1.19 >/dev/null 2>&1; then
+            gh release create v1.19 Ridgeline-1.19.apk --verify-tag --latest=false --title 'Ridgeline 1.19' --notes 'Archived Android build.'
+          fi
+          echo 'dea2b6f0acba4542e347f18bcbf869084cbb9b854c87f9fb0684118bc6c2b3bd  Ridgeline-1.20.apk' | sha256sum -c -
+          if ! gh release view v1.20 >/dev/null 2>&1; then
+            gh release create v1.20 Ridgeline-1.20.apk --verify-tag --latest=false --title 'Ridgeline 1.20' --notes 'Archived Android build.'
+          fi
+          echo 'b085102548c2a52a3884388993bda76ae13d5a11d75360b7e5dab26ffbae9abf  Ridgeline-1.21.apk' | sha256sum -c -
+          if ! gh release view v1.21 >/dev/null 2>&1; then
+            gh release create v1.21 Ridgeline-1.21.apk --verify-tag --latest=false --title 'Ridgeline 1.21' --notes 'Archived Android build.'
+          fi
+          echo '6b485058fd51d54dfdad2f81c1c318c74031b9be9da0b8ba2de40bd6315bfa81  Ridgeline-1.22.apk' | sha256sum -c -
+          if ! gh release view v1.22 >/dev/null 2>&1; then
+            gh release create v1.22 Ridgeline-1.22.apk --verify-tag --latest=false --title 'Ridgeline 1.22' --notes 'Archived Android build.'
+          fi
+          echo 'd3be837cfcb5601609f3a9c5aad0459936f79f51de31a3d7a424e6f06b4d30ea  Ridgeline-1.23.apk' | sha256sum -c -
+          if ! gh release view v1.23 >/dev/null 2>&1; then
+            gh release create v1.23 Ridgeline-1.23.apk --verify-tag --latest=false --title 'Ridgeline 1.23' --notes 'Archived Android build.'
+          fi
+          echo '80deee79774d66df9c9f8aee3d750b7a1e7ea36ea98e984ba136bcc98d8f1818  Ridgeline-1.24.apk' | sha256sum -c -
+          if ! gh release view v1.24 >/dev/null 2>&1; then
+            gh release create v1.24 Ridgeline-1.24.apk --verify-tag --latest=false --title 'Ridgeline 1.24' --notes 'Archived Android build.'
+          fi
+          echo 'a2cbeca89080c2279e0dc4716a3bdedf87ad969b3ea5d8ad82e40716ac936fbc  Ridgeline-1.38.apk' | sha256sum -c -
+          if ! gh release view v1.38 >/dev/null 2>&1; then
+            gh release create v1.38 Ridgeline-1.38.apk --verify-tag --latest=false --title 'Ridgeline 1.38' --notes 'Add interactive piste details, ski holidays and group reports.'
+          fi
+          echo '7ba37ff0f752b290cca69c6134d7b08ba4689625f9be43ca148bcb2cf91d2c7c  Ridgeline-1.39.apk' | sha256sum -c -
+          if ! gh release view v1.39 >/dev/null 2>&1; then
+            gh release create v1.39 Ridgeline-1.39.apk --verify-tag --latest=true --title 'Ridgeline 1.39' --notes 'Update passport navigation and simplify the holiday view.'
+          fi
