@@ -206,6 +206,8 @@ function dashboard(item, review = false) {
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
   const tools = review
     ? '<div class="tool-list">' + button("Piste difficulty", "secondary", "slope", "difficulty-day") + button("Export GPX", "secondary", "share", "export") +
+      button("Technique", "secondary", "slope", "technique") +
+      button("Video recap", "secondary", "video", "movie") +
       button("Compare with GPX", "secondary", "compare", "compare-open") +
       (!item.sample ? button("Share summary card", "secondary", "share", "summary-card") : "") +
       (android && !item.sample ? button("Edit run count", "secondary", "runs", "edit-runs") +
@@ -260,7 +262,7 @@ function statsPage() {
     tile("Recorded time", timeLabel(sum("elapsed"))) +
     tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
     '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>') +
-    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Resorts, pistes & lifts", "secondary history-link", "map", "piste-history") +
+    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Ski passport", "secondary history-link", "map", "passport") + button("Resorts, pistes & lifts", "secondary history-link", "map", "piste-history") +
     '</div><div id="records" hidden>' + personalRecords() + '</div>';
 }
 function openSession(entry) {
@@ -731,6 +733,7 @@ function loadHistory() {
   if (android) history = JSON.parse(android.history());
 }
 window.onRidgelineEvent = event => {
+  if (event.startsWith("movie-")) return notify(event === "movie-saved" ? "Video recap saved" : event === "movie-cancel" ? "Save cancelled" : "Could not save video recap");
   if (elevationEvent(event)) return;
   if (event === "plan-error") { notify("Could not open the plan or file picker."); return; }
   if (memoryEvent(event) || handleExtraEvent(event) || handleVideoEvent(event)) return;
@@ -808,6 +811,9 @@ document.addEventListener("click", event => {
   const action = control.dataset.action;
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
+  if (action === "technique") return showTechnique(current);
+  if (action === "movie") return showMovie(current);
+  if (action === "passport") return showPassport().catch(() => { const status=dialog.querySelector("#passport-load"); if(status) status.textContent="Could not read the ski passport."; });
   if (action.startsWith("video-") && videoAction(action, current)) return;
   if (exploreAction(action, current, control)) return;
   if (extraAction(action, current, control)) return;

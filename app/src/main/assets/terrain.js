@@ -92,17 +92,64 @@ const Terrain = (() => {
     return { x: (minX + maxX - width) / 2, y: (minY + maxY - width / ratio) / 2, width };
   }
 
+  // Colour only the middle of a continuous downhill stretch. Never change
+  // modes or feed these inferences back into run statistics.
+  function descentLinks(points) {
+    const links = new Uint8Array(points.length);
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].mode !== "flat" || points[i].split || points[i-1].mode !== "ski") continue;
+      let end = i;
+      while (end < points.length && points[end].mode === "flat" && !points[end].split) end++;
+      const a = points[i-1], b = points[end-1], next = points[end];
+      if (!next || next.mode !== "ski" || next.split || a.split || !points[i-2]) continue;
+      const dt = (b.t-a.t)/1000;
+      if (!(dt>0 && dt<=40) || !Number.isFinite(a.alt) || !Number.isFinite(b.alt)) continue;
+      const chord = (u,v) => Math.hypot((u.lat-v.lat)*111195,
+        (u.lon-v.lon)*111195*Math.cos(u.lat*Math.PI/180));
+      // Doppler speeds are absent on older tracks. Require consistent progress
+      // over several fixes before trusting the displacement of slow sections.
+      let moving=true, low=a.alt, anchor=a;
+      for (let k=i;k<end;k++) {
+        const p=points[k], prev=points[k-1];
+        if (!Number.isFinite(p.alt) || p.alt>low+2 || p.t-prev.t>6000) moving=false;
+        low=Math.min(low,p.alt);
+        const span=(p.t-anchor.t)/1000;
+        if (span>=6 && b.t-p.t>=4000 || k===end-1) {
+          const measured=(p.d-anchor.d)/span;
+          const gps=chord(anchor,p)/span;
+          const entry=points[i-2];
+          const aligned = chord(entry,next) >= .85*(chord(entry,a)+chord(a,b)+chord(b,next));
+          const shortGlide=span<6 && gps>=1.45 && aligned && next.speed>=2 && a.speed>=2;
+          if (!(measured>=1.5 && measured<=35 || gps<=25 && (span>=4 && gps>=1.5 || shortGlide))) moving=false;
+          anchor=p;
+        }
+      }
+      let left=i-1,right=end;
+      while(left>0 && points[left].mode==="ski" && !points[left].split && a.t-points[left].t<8000) left--;
+      while(points[right+1]?.mode==="ski" && !points[right+1].split && points[right].t-b.t<8000) right++;
+      const before=points[left], after=points[right];
+      // A brief level traverse can belong to a descent. Never bridge uphill
+      // motion, a standstill, missing elevation, a lift or a recording break.
+      if (moving && before.alt-a.alt>=.5 && b.alt-after.alt>=.5 &&
+          a.alt-b.alt>=-0.5 && before.alt-after.alt>=3 &&
+          (dt<=12 || a.alt-b.alt>=1.5)) links.fill(1,i,end);
+      i=end-1;
+    }
+    return links;
+  }
+
   function course(points, positions, types, speedColors) {
     if (!points.length) return "";
     const start = positions[0], end = positions.at(-1);
     // Batch disjoint subpaths by colour. Even a long ski day with thousands
     // of speed changes needs only a handful of SVG elements.
     const groups = new Map();
+    const inferred = descentLinks(points);
     const coords = positions.map(([x,y]) => x.toFixed(2) + "," + y.toFixed(2));
     for (let index = 1; index < points.length; index++) {
       const point = points[index];
       const kind = !point.split && (point.mode === "ski" || point.mode === "lift") ? point.mode : "other";
-      let color = types[kind];
+      let color = inferred[index] ? "#ffd43b" : types[kind];
       if (kind === "ski" && speedColors && Number.isFinite(point.speed)) {
         for (const band of speedBands) if (point.speed * 3.6 >= band.kmh) color = band.color;
       }
@@ -518,5 +565,5 @@ const Terrain = (() => {
     }
   }
 
-  return { Viewport, validate, escape, speedBands, routeColors, projection };
+  return { Viewport, descentLinks, validate, escape, speedBands, routeColors, projection };
 })();

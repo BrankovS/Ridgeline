@@ -43,6 +43,8 @@ public class MainActivity extends Activity {
     private static final int NOTIFICATIONS = 12;
     private static final int EXPORT = 13;
     private static final int IMPORT_PLAN = 21;
+    private static final int EXPORT_MOVIE = 22;
+    private volatile String pendingMovie;
     private String pendingPlan;
     private static final int IMPORT_MAP = 14;
     private static final int IMPORT_VIDEO = 15;
@@ -82,6 +84,7 @@ public class MainActivity extends Activity {
         comparisonRoutes = new ComparisonRoutes(this);
         videos = new SessionVideos(this);
         if (state != null) {
+            pendingMovie = state.getString("movieFile");
             pendingPlan = state.getString("planArea");
             pendingVideoSession = state.getString("videoSession");
             pendingPhotoSession = state.getString("photoSession");
@@ -111,6 +114,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString("movieFile", pendingMovie);
         state.putString("planArea", pendingPlan);
         state.putString("videoSession", pendingVideoSession);
         state.putString("photoSession", pendingPhotoSession);
@@ -317,6 +321,33 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode == EXPORT_MOVIE) {
+            String name = pendingMovie;
+            pendingMovie = null;
+            if (name == null || !name.matches("ski-recap--?[0-9]+[.](mp4|webm)")) return;
+            var file = new java.io.File(getCacheDir(), name);
+            if (resultCode != RESULT_OK || result == null || result.getData() == null) {
+                file.delete();
+                sendToPage("movie-cancel");
+                return;
+            }
+            Uri destination = result.getData();
+            new Thread(() -> {
+                try (var input = new java.io.FileInputStream(file);
+                     var output = getContentResolver().openOutputStream(destination, "w")) {
+                    if (output == null) throw new IOException("No video destination");
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = input.read(buffer)) != -1;) output.write(buffer, 0, n);
+                } catch (IOException | RuntimeException error) {
+                    runOnUiThread(() -> sendToPage("movie-error"));
+                    return;
+                } finally {
+                    file.delete();
+                }
+                runOnUiThread(() -> sendToPage("movie-saved"));
+            }, "Save ski recap").start();
+            return;
+        }
         if (requestCode == IMPORT_RUN_PHOTO) {
             String id = pendingPhotoSession;
             long anchor = pendingPhotoAnchor;
@@ -486,6 +517,48 @@ public class MainActivity extends Activity {
                     java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".zip");
                 try { startActivityForResult(picker, importing ? IMPORT_BACKUP : EXPORT_BACKUP); }
                 catch (ActivityNotFoundException error) { sendToPage("backup-picker-error"); }
+            });
+        }
+
+        private java.io.File movie;
+        @JavascriptInterface public boolean beginMovie(String extension) {
+            if (pendingMovie != null || !("mp4".equals(extension) || "webm".equals(extension))) return false;
+            abortMovie();
+            try {
+                movie = java.io.File.createTempFile("ski-recap-", "." + extension, getCacheDir());
+                return true;
+            } catch (IOException error) { return false; }
+        }
+
+        @JavascriptInterface public void abortMovie() {
+            if (movie != null) movie.delete();
+            movie = null;
+        }
+
+        @JavascriptInterface public boolean movieChunk(String data) {
+            if (movie == null || data == null || data.length() > 262144 || movie.length() > 32000000) return false;
+            try (var output = new java.io.FileOutputStream(movie, true)) {
+                output.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                return true;
+            } catch (IOException | RuntimeException error) { return false; }
+        }
+
+        @JavascriptInterface public void finishMovie() {
+            if (movie == null) return;
+            var file = movie;
+            movie = null;
+            pendingMovie = file.getName();
+            String ext = file.getName().endsWith(".mp4") ? "mp4" : "webm";
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("video/" + ext)
+                        .putExtra(Intent.EXTRA_TITLE, "Ridgeline-recap." + ext), EXPORT_MOVIE);
+                } catch (RuntimeException error) {
+                    pendingMovie = null;
+                    file.delete();
+                    sendToPage("movie-error");
+                }
             });
         }
 

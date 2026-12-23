@@ -183,7 +183,7 @@ function mapRouteLegend(terrain) {
     return '<span><i style="background:' + band.color + '"></i>' + label + '</span>';
   }).join("");
   return '<div class="map-route-legend"><div class="map-legend"><span><i class="legend-line lift" style="border-color:' +
-    colors.lift + '"></i>Lift</span><span><i style="background:' + colors.other + '"></i>Other movement</span>' +
+    colors.lift + '"></i>Lift</span><span><i style="background:' + colors.other + '"></i>Other movement</span><span><i style="background:#ffd43b"></i>Likely descent</span>' +
     '<label><input id="map-speed-colors" type="checkbox"' + (mapSpeedColors ? ' checked' : '') + '> Speed colors</label></div>' +
     (mapSpeedColors ? '<div class="map-speed-bands" aria-label="Downhill speeds in ' + unit("speed") + '">' + bands +
       '<span>' + unit("speed") + '</span></div>' : '') + '</div>';
@@ -296,7 +296,7 @@ function showTrip(index) {
     tripField("Max speed", measured(trip.speed, "speed")) +
     tripField("Start altitude", measured(from.alt, "height")) + tripField("End altitude", measured(to.alt, "height")) +
     '</dl><div class="review-links">' + button("All trips", "secondary", "back", "review-trips-back") +
-    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>' + controls +
+    button("Charts", "secondary", "stats", "review-trip-charts") + button("Replay on map", "primary", "play", "review-trip-map") + '</div>' + controls + (trip.kind === "ski" ? '<details class="journal"><summary>Technique</summary>' + techniqueCard(turnsForRun(points, trip)) + '</details>' : '') +
     (trip.kind === "ski" && reviewItem.status === "finished" && !reviewItem.sample && android?.runMemories
       ? '<div class="support">' + button("Notes & photos", "secondary", "", "run-memories") + '</div>' : ""));
   decorateTrips(reviewItem, dialog.querySelector(".trip-details"), trip);

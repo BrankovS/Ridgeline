@@ -779,3 +779,24 @@ dialog:has(.explore-body) .review-heading h2 { margin:0; font-size:min(6vw,calc(
 .lift-report h3 { font-size:calc(14px * var(--scale)); margin:16px 0 0; }
 .lift-row { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; margin:9px 0 3px; font-size:calc(13px * var(--scale)); }
 .lift-row b { color:var(--ice); }
+
+.journal,.passport { margin:10px 0; padding:14px; background:var(--panel-raised); border:1px solid var(--edge); border-radius:var(--radius); }
+.journal summary { cursor:pointer; font-weight:650; color:var(--ice); }
+.journal p,.movie p { color:var(--muted); font-size:calc(12px * var(--scale)); line-height:1.55; }
+.journal .trip-details { margin:8px 0 16px; }
+.turn-balance,.stamp { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.turn-balance { font-size:calc(13px * var(--scale)); font-weight:600; }
+.turn-meter { background:#ffc478; border-radius:8px; overflow:hidden; margin:9px 0; }
+.turn-meter div { background:var(--ice); height:7px; }
+.stamp { width:100%; padding:12px 0; text-align:left; border:0; border-top:1px solid var(--edge); margin-top:8px; color:var(--text); background:transparent; overflow-wrap:anywhere; }
+.stamp small { color:var(--muted); flex:none; }
+.stamps { display:flex; flex-wrap:wrap; gap:5px; }
+.stamps span { padding:7px 9px; border:1px solid var(--edge); border-radius:20px; font-size:calc(12px * var(--scale)); background:var(--panel); }
+.stamps svg { width:16px; height:16px; vertical-align:middle; margin-right:6px; color:var(--ice); }
+.passport canvas { width:100%; border-radius:12px; margin-bottom:10px; }
+.movie { text-align:center; }
+.movie canvas { display:block; margin:10px auto 16px; border-radius:15px; width:min(100%,32vh); }
+.movie label { display:inline-flex; gap:8px; align-items:center; }
+.movie input { accent-color:var(--ice); width:18px; height:18px; }
+.movie .support { display:flex; gap:8px; }
+.movie .support button { flex:1; }
