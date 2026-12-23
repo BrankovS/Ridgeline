@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo 'a68e97f33037d0b100ffa5497a1323330852a34fbd7a67ac8ca585e54f0e3955  Ridgeline-1.41.apk' | sha256sum -c -
+          gh release create v1.41 Ridgeline-1.41.apk --repo BrankovS/Ridgeline --target 720129328d0e2fb9e2b67c9255cd6ac8e40622bb --prerelease --title 'Ridgeline 1.41 test build' --notes 'Fix button spacing across the dashboard, GPX, session and replay screens. Android hardware testing is pending. Back up before trying this build.'
