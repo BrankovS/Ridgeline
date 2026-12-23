@@ -227,10 +227,9 @@ function extraAction(action, item, control) {
     case "record-open": {
       const session = openSession(history.find(entry => entry.id === control.dataset.id));
       if (!session) return true;
-      dialog.close();
-      navigate("sessions");
-      selected = session;
-      render();
+      if (dialog.open) dialog.close();
+      dialog.replaceChildren();
+      navigate("sessions", session);
       if (control.dataset.run) {
         const trips = RouteReview.route(session).parts;
         const index = trips.findIndex(trip => trip.kind === "ski" && trip.number === Number(control.dataset.run));

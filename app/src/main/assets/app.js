@@ -215,7 +215,7 @@ function disclosure(id, title, glyph, content, expanded = false) {
 }
 function setDisclosure(control, open) {
   control.setAttribute("aria-expanded", String(open));
-  document.getElementById(control.dataset.id).hidden = !open;
+  control.nextElementSibling.hidden = !open;
 }
 function dashboard(item, review = false) {
   const current = item.status;
@@ -689,13 +689,13 @@ function render() {
   const highlighted = tab === "compare" ? "sessions" : tab;
   tabs.innerHTML = Object.entries(pages).map(([key, [glyph, label]]) => '<button data-action="tab-' + key + '"' + (highlighted === key ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</button>').join("");
 }
-function navigate(page) {
+function navigate(page, session = null) {
   stopComparison();
   stopReplay();
   replay.item = null;
   routeReturn = null;
   tab = page;
-  selected = null;
+  selected = session;
   mapSource = null;
   videoSync = null;
   render();
@@ -881,6 +881,13 @@ document.addEventListener("click", event => {
     saveSettings();
     return;
   }
+  // A fold only controls its own adjacent panel, independent of session and dialog state.
+  if (action === "disclose") {
+    const panel = control.nextElementSibling;
+    setDisclosure(control, panel.hidden);
+    if (!panel.hidden) enterView(panel);
+    return;
+  }
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if(action==="holidays") return holidayList();
@@ -897,10 +904,6 @@ document.addEventListener("click", event => {
   if (extraAction(action, current, control)) return;
   if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {
-    case "disclose":
-      setDisclosure(control, control.getAttribute("aria-expanded") !== "true");
-      if(control.getAttribute("aria-expanded")==="true") enterView(document.getElementById(control.dataset.id));
-      break;
     case "stats-view":
       for (const view of screen.querySelectorAll(".stats-switch button")) {
         view.setAttribute("aria-pressed", String(view === control));

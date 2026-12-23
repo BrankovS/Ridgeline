@@ -967,3 +967,23 @@ dialog[open] {border-color:var(--edge)}
 .trip-form label {display:flex;align-items:center;gap:10px;padding:12px;background:var(--panel-raised);border-radius:12px;font-size:calc(13px * var(--scale));overflow-wrap:anywhere;min-width:0}
 .trip-form input:not([type=checkbox]) {background:var(--bg);color:var(--text);border:1px solid var(--edge);border-radius:12px;padding:12px;font:inherit;width:100%;min-width:0}
 @media(max-width:355px){.comparison-entry button{padding-inline:4px}}
+
+dialog:has(.holiday-view) .review-heading {display:flex;align-items:center;gap:8px;position:static;padding:0}
+dialog:has(.holiday-view) h2 {flex:1;min-width:0;margin:0;text-align:center;font-size:calc(18px * var(--scale))}
+dialog:has(.holiday-view) .review-heading button {display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:none;border-radius:50%;background:var(--panel-raised);color:var(--text);font:400 25px/1 sans-serif}
+#trip-all svg {width:20px;height:20px}
+.holiday-view {display:grid;gap:18px}
+.holiday-date {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:calc(12px * var(--scale));border-bottom:1px solid var(--edge)}
+#trip-edit {background:none;border:none;color:var(--ice);font-weight:650;min-width:44px;min-height:44px}
+.holiday-view .trip-details {margin:0;gap:16px 10px;padding-inline:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.holiday-view .trip-details div {background:none;padding:0}
+.holiday-view dt {font-size:calc(12px * var(--scale))}
+.holiday-view dd {font-size:min(5.3vw,calc(19px * var(--scale)))}
+.holiday-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.holiday-actions button {padding-inline:5px}
+.holiday-actions svg {width:17px;height:17px;flex:none}
+#trip-recap {grid-column:1/-1}
+.holiday-more .fold {margin:0;border-top:1px solid var(--edge);border-radius:0}
+.holiday-more .fold-toggle {padding:15px 3px}
+.holiday-more .fold-body,.holiday-more .personal-records {margin:0;padding:0;border:none;box-shadow:none}
+.holiday-more .personal-records>h3:first-child {display:none}

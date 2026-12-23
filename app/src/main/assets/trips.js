@@ -103,13 +103,24 @@ function holidayDetail(trips,index){
   const entries=history.filter(e=>!e.sample&&trip.ids.includes(e.id)).sort((a,b)=>a.start-b.start);
   const holiday={name:trip.name,entries};
   const sum=f=>entries.reduce((s,e)=>s+(f(e)||0),0);
-  reviewDialog(Terrain.escape(trip.name),'<div class="review-links"><button class="secondary" id="trip-all">All holidays</button><button class="secondary" id="trip-edit">Edit</button></div>'+
-    (entries.length?'<p>'+formatDate(entries[0].start)+' – '+formatDate(entries.at(-1).start)+'</p><dl class="trip-details">'+
+  const dates=entries.length ? [...new Set([formatDate(entries[0].start),formatDate(entries.at(-1).start)])].join(" – ") : "";
+  const sessions=entries.map(e=>button('<span>'+formatDate(e.start)+' · '+RouteReview.clock(e.start)+'</span><b>'+measured(e.ski,"distance")+'</b>',
+    "secondary record-entry","","record-open",'data-id="'+Terrain.escape(e.id)+'"')).join("");
+  reviewDialog(Terrain.escape(trip.name),'<div class="holiday-view">'+
+    '<div class="holiday-date">'+dates+'<button id="trip-edit">Edit</button></div>'+
+    (entries.length?'<dl class="trip-details">'+
       tripField("Ski distance",measured(sum(e=>e.ski),"distance"))+tripField("Vertical",measured(sum(e=>e.descent),"height"))+
       tripField("Runs",sum(runCount))+tripField("Ski time",timeLabel(sum(skiSeconds)))+'</dl>'+
-      '<button class="primary history-link" id="trip-recap">Holiday Wrapped</button><div class="review-links"><button class="secondary" id="trip-map">Route map</button><button class="secondary" id="trip-pass">Passport</button></div>'+
-      personalRecords(entries)+'<h3>Sessions</h3><div class="history-list">'+entries.map(e=>button(formatDate(e.start)+" · "+RouteReview.clock(e.start)+" · "+measured(e.ski,"distance"),
-      "secondary history-link","","record-open",'data-id="'+Terrain.escape(e.id)+'"')).join("")+'</div>':'<p>No recordings left. Edit to add sessions.</p>'));
+      '<div class="holiday-actions"><button class="primary" id="trip-recap">'+icon("mountain")+'Holiday Wrapped</button>'+
+      '<button class="secondary" id="trip-map">'+icon("map")+'Route map</button><button class="secondary" id="trip-pass">'+icon("runs")+'Passport</button></div>'+
+      '<div class="holiday-more">'+disclosure("holiday-sessions","Sessions · "+entries.length,"sessions",sessions)+
+      disclosure("holiday-records","Personal records","stats",personalRecords(entries))+'</div>':'<p>No recordings left. Edit to add sessions.</p>')+'</div>');
+  const heading=dialog.querySelector(".review-heading");
+  heading.insertAdjacentHTML("afterbegin",'<button id="trip-all" aria-label="All holidays">'+icon("back")+'</button>');
+  const close=heading.querySelector('[data-action="close"]');
+  close.setAttribute("aria-label","Close");
+  close.textContent="×";
+  dialog.scrollTop=0;
   dialog.querySelector("#trip-all").onclick=holidayList;
   dialog.querySelector("#trip-edit").onclick=()=>editHoliday(trips,index);
   if(!entries.length)return;
