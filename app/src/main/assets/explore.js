@@ -176,7 +176,7 @@ async function heatmap() {
     '<select aria-label="Season"><option value="">All seasons</option>'+winters.map(w=>'<option>'+w+'</option>').join("")+'</select>'+
     '<select aria-label="Count by"><option value="passes">Passes</option><option value="days">Ski days</option></select></div>'+
     '<div class="tool-geo"></div><p class="heat-info"></p><div class="heat-scale"></div><div class="heat-pistes"></div>'+
-    '<p>Blue to red shows repeats in 25 m cells. Lifts and gaps are excluded. Pick a downloaded area for favourite pistes and grey lines where there’s no confident match.</p>';
+    '<p>Blue to red shows repeats in 25 m cells. Lifts and gaps are excluded. All areas uses saved maps only. Pick one area for favourite pistes and grey lines where there’s no confident match.</p>';
   const [select,winter,countBy]=panel.querySelectorAll("select");
   function paint() {
     const pack=packs[+select.value], days=countBy.value==="days";
@@ -185,6 +185,7 @@ async function heatmap() {
     })).filter(t=>t.edges.length);
     const origin=visible[0]?.edges[0][0];
     const layer=mountToolMap(panel.querySelector(".tool-geo"),pack,origin?[origin]:[],"heat"+select.value+winter.value);
+    if(!pack) toolMap.setAtlas(packs);
     const proj=toolMap.project;
     const bins=new Map(), rank=new Map(),fit=[];
     const matcher=pack?.skiTracks?.length?pisteMatcher(pack,true):null;
@@ -225,7 +226,7 @@ async function heatmap() {
     layer.innerHTML=(grey?'<path d="'+grey+'" stroke="#657384" opacity=".65" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>':"")+
       paths.map((d,i)=>d?'<path d="'+d+'" stroke="'+["#478fff","#00d8ba","#ffb433","#ff394f"][i]+'" stroke-width="'+(3+i)+'" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>':"").join("");
     if(fit.length) {toolMap.framePoints=fit;toolMap.needsFit=true;toolMap.resize();}
-    panel.querySelector(".heat-info").textContent=visible.length+" sessions · "+seenDays.size+" days · 1 / 2 / 3–4 / 5+ "+countBy.value+(pack?" · © OpenStreetMap contributors · Mapzen":"");
+    panel.querySelector(".heat-info").textContent=visible.length+(visible.length===1?" session":" sessions")+" · "+seenDays.size+(seenDays.size===1?" day":" days")+" · 1 / 2 / 3–4 / 5+ "+countBy.value+(packs.length?" · © OpenStreetMap contributors · Mapzen":"");
     panel.querySelector(".heat-pistes").innerHTML=matcher?'<details class="journal"><summary>Favourite pistes · '+skied.size+' matched</summary>'+
       ranked.slice(0,5).map(([track,r])=>'<div class="lift-row"><span>'+toolText(SkiMaps.describe(track))+'</span><b>'+measured(r.meters,"distance")+'</b></div>').join("")+
       '<p>Ranked by estimated distance. '+remaining.length+' mapped pistes without a match of at least 60 m and three fixes in this selection.</p></details>':"";

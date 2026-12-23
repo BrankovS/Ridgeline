@@ -775,8 +775,8 @@ dialog:has(.explore-body) { width:min(96vw,600px); max-height:94dvh; padding:14p
 .fly-controls button { min-width:0; padding:5px; }
 .fly-data { text-align:center; font-variant-numeric:tabular-nums; margin-top:10px; }
 .explore-body input[type=range] { width:100%; min-height:34px; accent-color:var(--ice); }
-dialog:has(.explore-body) .review-heading { display:flex; align-items:center; justify-content:space-between; gap:7px; z-index:3; }
-dialog:has(.explore-body) .review-heading h2 { margin:0; font-size:min(6vw,calc(19px * var(--scale))); }
+dialog:has(.explore-body,.passport-cover) .review-heading { display:flex; align-items:center; justify-content:space-between; gap:7px; z-index:3; }
+dialog:has(.explore-body,.passport-cover) .review-heading h2 { margin:0; font-size:min(6vw,calc(19px * var(--scale))); }
 .explore-body .ski-network-hit { pointer-events:none; }
 .explore-body .map-viewport .map-zoom { top:47px; }
 .explore-body .directions { color:var(--ice); }
@@ -831,3 +831,31 @@ button.day-event b {color:var(--ice)}
 .day-event span,.day-event small {color:var(--muted);font-size:calc(12px * var(--scale));font-variant-numeric:tabular-nums}
 .heat-controls {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .heat-controls select {flex:1 1 8rem;min-width:0;max-width:100%}
+
+.passport-cover,.passport-page { text-align:center; overflow-wrap:anywhere; }
+.passport-cover {
+  --foil:#f1d399;
+  color:var(--foil); padding:22px 18px 24px; border:1px solid #406563;
+  border-radius:9px 22px 22px 9px;
+  background:linear-gradient(90deg,#061c2544 4px,#639b9630 6px,transparent 11px),
+    repeating-linear-gradient(45deg,transparent 0 3px,#88c9bc08 3px 4px),
+    radial-gradient(ellipse at 50% 12%,#265751,#0e3438 65%,#0a2931);
+  box-shadow:inset 0 0 0 7px #103339,inset 0 0 0 8px #dcc38b80,0 6px 15px #0002;
+}
+.passport-cover header,.pass-counts,.passport-page>div:first-child,.entry-seal span {
+  font-size:calc(10px * var(--scale));font-weight:650;letter-spacing:.11em;text-transform:uppercase;
+}
+.passport-cover header {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:0 4px}
+.passport-crest {display:block;width:min(48%,128px);height:auto;margin:18px auto 8px}
+.passport-cover h3 {font:500 calc(26px * var(--scale)) Georgia,serif;letter-spacing:.09em;text-transform:uppercase;color:inherit;margin:0}
+.pass-style {font-size:calc(14px * var(--scale));margin-top:5px;color:#f4ebcd}
+.pass-counts {display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0 0;border-top:1px solid #dab77966;padding-top:14px;letter-spacing:.025em}
+.pass-counts b {display:block;font:calc(23px * var(--scale)) Georgia,serif;margin-bottom:3px}
+.pass-counts>div+div {border-left:1px solid #dab77966}
+.passport-page {margin:0 7px 12px;padding:14px 8px;border-radius:0 0 12px 12px;color:#415954;background:repeating-radial-gradient(ellipse at bottom,#52757110 0 1px,transparent 1px 5px),#f5eedb}
+.entry-stamps {display:flex;flex-wrap:wrap;justify-content:center;gap:9px;padding:14px 0 4px}
+.entry-seal {flex:1 1 98px;max-width:48%;min-width:0;display:grid;gap:3px;align-content:center;color:#235d59;background:none;transform:rotate(-5deg);border:3px double currentColor;border-radius:50%;padding:10px 6px;overflow-wrap:anywhere;white-space:normal}
+.entry-seal:nth-child(2) {color:#954b3e;transform:rotate(5deg);border-radius:8px}
+.entry-seal small {font-size:calc(10px * var(--scale))}
+.entry-seal b {font-size:calc(14px * var(--scale))}
+.passport-more>summary {cursor:pointer;border:1px solid var(--edge);background:var(--panel-raised);border-radius:var(--radius);padding:14px;font-weight:650;color:var(--ice)}

@@ -388,7 +388,64 @@ const Terrain = (() => {
       return time;
     }
 
+    // Place each downloaded rectangle in the same Mercator space as the GPS lines.
+    // Keep detail layers out of the DOM until their area enters the viewport.
+    setAtlas(packs) {
+      this.drawing.querySelectorAll("[data-atlas],[data-map-labels]").forEach(node=>node.remove());
+      const course=this.drawing.querySelector("[data-map-course]");
+      this.drawing.querySelector('rect[fill="url(#grid)"]')?.remove();
+      course.insertAdjacentHTML("beforebegin",'<g data-atlas></g><g data-map-labels></g>');
+      this.atlas=packs.map(pack=>{
+        const [west,south,east,north]=pack.bounds;
+        const [x,y]=this.project.locate({lon:west,lat:north});
+        const [right,bottom]=this.project.locate({lon:east,lat:south});
+        const w=right-x,h=bottom-y;
+        return {pack,x,y,w,h,labels:pack.labels.map(l=>({...l,x:x+w*l.x/pack.width,y:y+h*l.y/pack.height}))};
+      }).filter(r=>r.w>0&&r.h>0).sort((a,b)=>b.w*b.h-a.w*a.h);
+      this.labelView=null;
+      this.update();
+    }
+
+    drawAtlas(x,y,width,height) {
+      const host=this.drawing.querySelector("[data-atlas]");
+      const names=[],seen=new Set();
+      for(const r of this.atlas) {
+        const {pack}=r;
+        const visible=r.x<x+width && r.y<y+height && r.x+r.w>x && r.y+r.h>y;
+        const detail=!visible?0:r.w/width<.14?1:2;
+        if(detail!==r.detail) {
+          r.node?.remove();
+          r.detail=detail;
+          if(!detail) {r.node=null;continue;}
+          const node=r.node=document.createElementNS("http://www.w3.org/2000/svg","svg");
+          for(const [key,value] of Object.entries({x:r.x,y:r.y,width:r.w,height:r.h,
+            viewBox:"0 0 "+pack.width+" "+pack.height,preserveAspectRatio:"none",overflow:"hidden"}))
+            node.setAttribute(key,value);
+          node.innerHTML='<image width="'+pack.width+'" height="'+pack.height+'" href="data:image/webp;base64,'+pack.relief+'"/>'+
+            (detail===2?layerOrder.map(k=>pack.paths[k]?'<path class="map-'+k+'" d="'+pack.paths[k]+'"/>':"").join(""):"");
+          host.append(node);
+        }
+        if(!visible) continue;
+        for(const label of r.labels) {
+          if(detail===1&&!label.major) continue;
+          if(label.x<x||label.x>x+width||label.y<y||label.y>y+height) continue;
+          const key=label.name+":"+Math.round(label.x/100)+":"+Math.round(label.y/100);
+          if(!seen.has(key)){seen.add(key);names.push(label);}
+        }
+      }
+      // Smaller, more detailed regions take precedence in overlapping areas.
+      let next=null;
+      for(let i=this.atlas.length-1;i>=0;i--){
+        const node=this.atlas[i].node;
+        if(!node) continue;
+        if(node.nextSibling!==next) host.insertBefore(node,next);
+        next=node;
+      }
+      return names;
+    }
+
     detach() {
+      this.atlas=null;
       cancelAnimationFrame(this.pendingFrame);
       this.pendingFrame = 0;
       this.replayDot = this.compareDot = this.scale = null;
@@ -452,7 +509,7 @@ const Terrain = (() => {
         const boxes = [];
         const symbols = this.drawing.querySelector("[data-ski-decorations]");
         if (symbols) symbols.innerHTML = SkiMaps.decorations(this.ski.network, x, y, width, height, this.ski.chosen, boxes);
-        labels.innerHTML = this.labels(width, height, boxes);
+        labels.innerHTML = this.labels(width, height, boxes, this.atlas ? this.drawAtlas(x,y,width,height) : this.pack.labels);
         this.labelView = viewBox;
       }
       const marks = this.drawing.querySelector("[data-route-marks]");
@@ -530,10 +587,10 @@ const Terrain = (() => {
       }
     }
 
-    labels(width, height, boxes = []) {
+    labels(width, height, boxes = [], source = this.pack.labels) {
       const { x, y } = this.camera;
       const unit = width / 350;
-      const locations = this.pack.labels.filter(label => label.x > x + 24 * unit && label.y > y + 23 * unit
+      const locations = source.filter(label => label.x > x + 24 * unit && label.y > y + 23 * unit
         && label.x < x + width - 24 * unit && label.y < y + height - 23 * unit);
       const priority = item => item.major ? 0 : item.kind === "peak" && item.height ? 1 :
         item.kind === "place" ? 2 : 3;
