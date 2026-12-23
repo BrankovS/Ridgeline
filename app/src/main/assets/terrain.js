@@ -4,10 +4,13 @@ const Terrain = (() => {
   const ratio = 350 / 395;
   const earth = 40075016.686;
   const layerOrder = ["forest", "water", "stream", "contour", "indexContour", "road", "piste", "pisteEasy", "pisteHard", "pisteExpert", "lift"];
-  const colors = {
-    trail: { ski: "#79d7ff", lift: "#ffd58a", other: "#9dadce" },
-    terrain: { ski: "#0089e0", lift: "#f0a12a", other: "#6b737a" }
-  };
+  const speedBands = [
+    { kmh: 0, color: "#53b86c" }, { kmh: 12, color: "#b1d348" }, { kmh: 24, color: "#ffe14a" },
+    { kmh: 34, color: "#ff963f" }, { kmh: 40, color: "#e5434f" }
+  ];
+  const routeColors = terrain => terrain
+    ? { ski: "#087fbe", lift: "#563881", other: "#687580" }
+    : { ski: "#71d4ff", lift: "#c5a6ff", other: "#a5b3cc" };
 
   function escape(value) {
     return String(value).replace(/[&<>"']/g, character => ({
@@ -83,31 +86,30 @@ const Terrain = (() => {
     return { x: (minX + maxX - width) / 2, y: (minY + maxY - width / ratio) / 2, width };
   }
 
-  function course(points, positions, types) {
+  function course(points, positions, types, speedColors) {
     if (!points.length) return "";
     const start = positions[0], end = positions.at(-1);
     const groups = [];
-    const palette = ["#4cbaad", "#94c963", "#ffc655", "#f98452", "#d94f61"];
     for (let index = 1; index < points.length; index++) {
       const point = points[index];
-      if (point.break || point.split) continue;
-      const previous = points[index - 1];
-      const measured = Number.isFinite(point.speed) ? point.speed
-        : point.t > previous.t ? (point.d - previous.d) * 1000 / (point.t - previous.t) : 0;
-      const color = point.mode === "ski"
-        ? palette[Math.min(palette.length - 1, Math.max(0, Math.floor((measured || 0) / 3)))]
-        : point.mode === "lift" ? types.lift : types.other;
+      if (point.split) continue;
+      const kind = point.mode === "ski" || point.mode === "lift" ? point.mode : "other";
+      const speed = point.speed * 3.6;
+      const band = speedBands.reduce((selected, band) => speed >= band.kmh ? band : selected, speedBands[0]);
+      const color = kind === "ski" && speedColors && Number.isFinite(point.speed) ? band.color : types[kind];
       const current = groups.at(-1);
-      if (current?.color === color && current.end === index - 1) {
+      if (current?.color === color && current.kind === kind && current.end === index - 1) {
         current.positions.push(positions[index]);
         current.end = index;
-      } else groups.push({ color, end: index, positions: [positions[index - 1], positions[index]] });
+      } else groups.push({ kind, color, end: index, positions: [positions[index - 1], positions[index]] });
     }
-    const coast = groups.map(group => {
+    const strokes = groups.map(group => {
       const list = group.positions.map(position => position.map(value => value.toFixed(2)).join(",")).join(" ");
-      return '<polyline class="route-casing" points="' + list + '"/><polyline class="route-line" points="' + list + '" stroke="' + group.color + '"/>';
-    }).join("");
-    return coast + '<g data-route-marks data-start="' + start.join(",") + '" data-end="' + end.join(",") + '"></g>';
+      return { list, color: group.color, className: ' route-' + group.kind };
+    });
+    const casing = strokes.map(stroke => '<polyline class="route-casing' + stroke.className + '" points="' + stroke.list + '"/>').join("");
+    const lines = strokes.map(stroke => '<polyline class="route-line' + stroke.className + '" points="' + stroke.list + '" stroke="' + stroke.color + '"/>').join("");
+    return casing + lines + '<g data-route-marks data-start="' + start.join(",") + '" data-end="' + end.join(",") + '"></g>';
   }
 
   function formatScale(meters, imperial) {
@@ -128,7 +130,7 @@ const Terrain = (() => {
 
     get dragging() { return this.pointers.size > 0; }
 
-    create(pack, points, key, imperial = false, markers = []) {
+    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers) {
       const usable = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
       const projectionForMap = projection(pack, usable);
       const allPositions = usable.map(projectionForMap.locate);
@@ -148,8 +150,9 @@ const Terrain = (() => {
       this.units = projectionForMap.meters;
       this.imperial = imperial;
       this.markers = markers;
+      this.interactiveMarkers = interactiveMarkers;
       this.replayPoint = null;
-      const types = pack ? colors.terrain : colors.trail;
+      const types = routeColors(pack);
       const background = pack
         ? '<defs><clipPath id="ridgeline-map-edge"><rect width="' + pack.width + '" height="' + pack.height + '"/></clipPath></defs>' +
           '<g clip-path="url(#ridgeline-map-edge)"><image width="' + pack.width + '" height="' + pack.height + '" href="data:image/webp;base64,' + pack.relief + '"/>' +
@@ -158,7 +161,7 @@ const Terrain = (() => {
         : '<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" vector-effect="non-scaling-stroke" fill="none" stroke="#33416b" stroke-width=".7"/></pattern></defs><rect x="-5000000" y="-5000000" width="10000000" height="10000000" fill="url(#grid)"/>';
       const label = usable.length && (!pack || within.length)
         ? "North-up GPS route with marked start and end" : pack ? "North-up ski terrain map" : "Empty route map";
-      const shape = within.length ? course(usable, allPositions, types) : "";
+      const shape = within.length ? course(usable, allPositions, types, speedColors) : "";
       const note = pack && usable.length && !within.length
         ? '<div class="map-notice">Route is outside this map. Use Track or import its area.</div>'
         : !pack && !usable.length ? '<div class="map-notice">Record a session to see your route.</div>' : "";
@@ -183,7 +186,9 @@ const Terrain = (() => {
       svg.addEventListener("pointerdown", event => {
         if (event.button !== 0) return;
         svg.setPointerCapture(event.pointerId);
-        tap = this.pointers.size ? null : { id: event.pointerId, x: event.clientX, y: event.clientY };
+        tap = this.pointers.size ? null : {
+          id: event.pointerId, x: event.clientX, y: event.clientY, marker: event.target.closest("[data-map-trip]")
+        };
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
       });
       svg.addEventListener("pointermove", event => {
@@ -218,10 +223,17 @@ const Terrain = (() => {
           const picked = tap;
           tap = null;
           if (type === "pointerup" && Math.hypot(event.clientX - picked.x, event.clientY - picked.y) <= 6) {
-            onPick?.(event.clientX, event.clientY);
+            onPick?.(event.clientX, event.clientY, picked.marker ? Number(picked.marker.dataset.mapTrip) : undefined);
           }
         });
       }
+      svg.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const marker = event.target.closest("[data-map-trip]");
+        if (!marker) return;
+        event.preventDefault();
+        onPick?.(null, null, Number(marker.dataset.mapTrip));
+      });
       svg.addEventListener("wheel", event => {
         event.preventDefault();
         const bounds = svg.getBoundingClientRect();
@@ -301,17 +313,44 @@ const Terrain = (() => {
         const locations = [];
         const numbered = this.markers.map(marker => {
           const [mx, my] = this.project.locate(marker.point);
-          if (mx < x || mx > x + width || my < y || my > y + height) return "";
-          if (locations.some(([px, py]) => Math.hypot(mx - px, my - py) < 3.6 * r)) return "";
-          locations.push([mx, my]);
-          return '<g class="map-marker ' + marker.kind + '"><circle cx="' + mx + '" cy="' + my + '" r="' + (marker.kind === "distance" ? 0 : r * 1.65) +
-            '"/><text x="' + mx + '" y="' + my + '" font-size="' + (r * (marker.kind === "distance" ? 1.55 : 1.92)) +
+          if (!Number.isFinite(mx) || !Number.isFinite(my) || mx < x || mx > x + width || my < y || my > y + height) return "";
+          const caption = marker.kind === "label";
+          const half = caption ? r * Math.max(2.1, marker.label.length * .46) : r * (marker.kind === "lift" ? 2.4 : 1.65);
+          const positions = caption ? [[0, 0], [0, -3.2], [0, 3.2], [-3.6, 0], [3.6, 0]] : [[0, 0]];
+          const placement = positions.find(([dx, dy]) => {
+            const cx = mx + dx * r, cy = my + dy * r;
+            const box = [cx - half - r * .38, cy - r * 1.55, cx + half + r * .38, cy + r * 1.55];
+            if (caption && (box[0] < x || box[1] < y || box[2] > x + width || box[3] > y + height)) return false;
+            if (locations.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) return false;
+            locations.push(box);
+            return true;
+          });
+          if (!placement) return "";
+          const attrs = !caption && this.interactiveMarkers
+            ? ' role="button" tabindex="0" aria-label="' + escape(marker.name) + '" data-map-trip="' + marker.index + '"' : "";
+          const path = marker.kind === "lift"
+            ? '<rect x="' + (mx - half) + '" y="' + (my - r * 1.55) + '" width="' + (half * 2) + '" height="' + (r * 3.1) +
+              '" rx="' + (r * .7) + '"/><path class="map-lift-glyph" d="M1 3l10-2M6 2v3M4 5v5h6M5 8h4l1 3" transform="translate(' +
+              (mx - 1.95 * r) + ' ' + (my - 1.03 * r) + ') scale(' + r / 5.8 + ')"/>' : caption ? "" :
+              '<circle cx="' + mx + '" cy="' + my + '" r="' + (r * 1.55) + '"/>';
+          const textX = mx + r * (marker.kind === "lift" ? .78 : placement[0]);
+          const textY = my + r * placement[1];
+          const displaced = caption && (placement[0] || placement[1]);
+          const leader = displaced ? '<line class="map-label-leader" x1="' + mx + '" y1="' + my +
+            '" x2="' + textX + '" y2="' + textY + '"/>' : "";
+          return '<g class="map-marker ' + marker.kind + '"' + attrs + '>' + path + leader + '<text x="' + textX +
+            '" y="' + textY + '" font-size="' + (r * (caption ? 1.55 : 1.85)) +
             '" dominant-baseline="central" text-anchor="middle" stroke-width="' + (r * .62) + '">' + escape(marker.label) + '</text></g>';
         }).join("");
         marks.innerHTML = '<circle class="map-start" cx="' + sx + '" cy="' + sy + '" r="' + r + '"/>' +
           '<circle class="map-end" cx="' + ex + '" cy="' + ey + '" r="' + r + '"/>' + numbered;
       }
       this.showReplay(this.replayPoint);
+    }
+
+    setMarkers(markers) {
+      this.markers = markers;
+      if (this.drawing?.isConnected) this.update();
     }
 
     centerReplay() {
@@ -362,5 +401,5 @@ const Terrain = (() => {
     }
   }
 
-  return { Viewport, validate, escape };
+  return { Viewport, validate, escape, speedBands, routeColors };
 })();

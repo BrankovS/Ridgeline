@@ -5,6 +5,12 @@ let reviewItem = null;
 let reviewTrip = null;
 let reviewFilter = "all";
 let routeReturn = null;
+const mapLabelChoices = [
+  ["distance", "Distance"], ["clock", "Clock time"], ["elapsed", "Elapsed time"], ["altitude", "Altitude"], ["none", "Off"]
+];
+let mapLabels = "distance";
+let mapSpeedColors = true;
+const mapClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 function stopReplay() {
   cancelAnimationFrame(replay.frame);
@@ -67,7 +73,9 @@ function updateReplay() {
     };
     read("clock", RouteReview.clock(replay.time) + " · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
     read("duration", timeLabel((replay.time - first.t) / 1000) + " / " + timeLabel((last.t - first.t) / 1000));
-    read("distance", value(point.d - first.d, "distance") + " " + unit("distance"));
+    const covered = value(point.d - first.d, "distance");
+    const distance = value(last.d - first.d, "distance");
+    read("distance", covered + " / " + distance + " " + unit("distance"));
     read("alt", measured(point.alt, "height"));
     read("speed", measured(point.speed, "speed"));
     const slider = screen.querySelector("#replay-seek");
@@ -117,8 +125,15 @@ function togglePlayback() {
   replay.frame = requestAnimationFrame(step);
 }
 
-function routeMapPick(x, y) {
+function routeMapPick(x, y, tripIndex) {
   const item = shownRoute();
+  if (Number.isInteger(tripIndex) && !videoSync) {
+    reviewItem = item;
+    stopReplay();
+    setPlaybackButton();
+    showTrip(tripIndex);
+    return;
+  }
   if (videoSync || (canLinkVideo(item) && videoClips(item).length && !replay.playing)) {
     mapVideoPick(x, y);
     return;
@@ -145,34 +160,75 @@ function measured(number, measure) {
 }
 
 function reviewMapPoints(item) {
-  return replay.item === item && replay.scope
-    ? replay.route.points.slice(replay.scope.from, replay.scope.to + 1) : item.path;
+  const { points } = RouteReview.route(item);
+  return replay.scope && replay.item === item ? points.slice(replay.scope.from, replay.scope.to + 1) : points;
 }
 
-function replayMarkers(item) {
+function mapLabelPicker() {
+  return '<div class="map-label-picker"><label class="sr-only" for="map-label-mode">Labels</label><select id="map-label-mode">' +
+    mapLabelChoices.map(([key, label]) => '<option value="' + key + '"' + (mapLabels === key ? ' selected' : '') + '>' +
+      label + '</option>').join("") + '</select></div>';
+}
+
+function mapRouteLegend(terrain) {
+  const colors = Terrain.routeColors(terrain);
+  const number = kmh => Math.round(settings.imperial ? kmh * .621371 : kmh);
+  const bands = Terrain.speedBands.map((band, index) => {
+    const next = Terrain.speedBands[index + 1];
+    const label = next ? number(band.kmh) + '–' + number(next.kmh) : number(band.kmh) + '+';
+    return '<span><i style="background:' + band.color + '"></i>' + label + '</span>';
+  }).join("");
+  return '<div class="map-route-legend"><div class="map-legend"><span><i class="legend-line lift" style="border-color:' +
+    colors.lift + '"></i>Lift</span><span><i style="background:' + colors.other + '"></i>Other movement</span>' +
+    '<label><input id="map-speed-colors" type="checkbox"' + (mapSpeedColors ? ' checked' : '') + '> Speed colors</label></div>' +
+    (mapSpeedColors ? '<div class="map-speed-bands" aria-label="Downhill speeds in ' + unit("speed") + '">' + bands +
+      '<span>' + unit("speed") + '</span></div>' : '') + '</div>';
+}
+
+function replayMarkers(item, shown) {
   const { points, parts } = RouteReview.route(item);
-  const scope = replay.scope;
-  const markers = parts.filter(trip => !scope || trip === scope).map(trip => ({
-    point: points[trip.from], kind: trip.kind, label: trip.kind === "lift" ? "L" + trip.number : String(trip.number)
-  }));
-  const shown = scope ? points.slice(scope.from, scope.to + 1) : points;
-  const base = shown[0]?.d ?? 0;
-  const units = settings.imperial ? 1609.344 : 1000;
-  const step = Math.max(1, Math.ceil(((shown.at(-1)?.d ?? base) - base) / units / 25));
-  let milestone = step;
+  const markers = [];
+  parts.forEach((trip, index) => {
+    if (replay.scope && trip !== replay.scope) return;
+    markers.push({ point: points[trip.from], kind: trip.kind, index, label: String(trip.number), name: tripName(trip) });
+  });
+  const first = shown[0], last = shown.at(-1);
+  if (!first || first === last || mapLabels === "none") return markers;
+
+  const timed = mapLabels === "clock" || mapLabels === "elapsed";
+  const axis = timed ? "t" : "d";
+  const base = first[axis];
+  const durationMinutes = (last.t - first.t) / 60000;
+  const intervalMinutes = [1, 2, 5, 10, 15, 30, 60].find(minutes => durationMinutes / minutes <= 8) ?? 120;
+  const distanceUnit = settings.imperial ? 1609.344 : 1000;
+  const distanceUnits = (last.d - first.d) / distanceUnit;
+  const step = timed ? intervalMinutes * 60000 :
+    distanceUnit * ([.1, .25, .5, 1, 2, 5, 10].find(amount => distanceUnits / amount <= 8) ?? Math.ceil(distanceUnits / 8));
+  if (last[axis] <= base) return markers;
+  const origin = mapLabels === "clock" ? Math.floor(base / step) * step : base;
+  let milestone = origin + step;
   for (let index = 1; index < shown.length; index++) {
     const point = shown[index], previous = shown[index - 1];
-    while (point.d >= base + milestone * units) {
-      if (!point.split && point.d > previous.d) {
-        const fraction = (base + milestone * units - previous.d) / (point.d - previous.d);
-        const lat = previous.lat + fraction * (point.lat - previous.lat);
-        const lon = previous.lon + fraction * (point.lon - previous.lon);
-        if (Number.isFinite(lat) && Number.isFinite(lon)) markers.push({ point: { lat, lon }, kind: "distance", label: milestone + " " + unit("distance") });
+    while (point[axis] >= milestone) {
+      if (!point.split && point[axis] > previous[axis]) {
+        const f = (milestone - previous[axis]) / (point[axis] - previous[axis]);
+        const lat = previous.lat + f * (point.lat - previous.lat);
+        const lon = previous.lon + f * (point.lon - previous.lon);
+        const alt = Number.isFinite(previous.alt) && Number.isFinite(point.alt)
+          ? previous.alt + f * (point.alt - previous.alt) : null;
+        const elapsed = timeLabel((milestone - base) / 1000);
+        const label = {
+          distance: Number(((milestone - base) / distanceUnit).toFixed(2)) + " " + unit("distance"),
+          clock: mapClock.format(milestone),
+          elapsed: elapsed.slice(0, 5),
+          altitude: Number.isFinite(alt) ? measured(alt, "height") : ""
+        }[mapLabels];
+        if (label && Number.isFinite(lat) && Number.isFinite(lon)) markers.push({ point: { lat, lon }, kind: "label", label });
       }
       milestone += step;
     }
   }
-  return markers.filter(marker => Number.isFinite(marker.point.lat) && Number.isFinite(marker.point.lon));
+  return markers;
 }
 
 function reviewDialog(title, body) {
@@ -305,6 +361,16 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("change", event => {
   if (event.target.id === "replay-rate") replay.rate = Number(event.target.value);
+  if (event.target.id === "map-label-mode" && mapLabelChoices.some(([id]) => id === event.target.value)) {
+    mapLabels = event.target.value;
+    const item = shownRoute();
+    viewport.setMarkers(replayMarkers(item, reviewMapPoints(item)));
+  }
+  if (event.target.id === "map-speed-colors") {
+    mapSpeedColors = event.target.checked;
+    render();
+    screen.querySelector("#map-speed-colors")?.focus({ preventScroll: true });
+  }
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {

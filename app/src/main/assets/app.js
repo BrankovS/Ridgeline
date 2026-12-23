@@ -67,7 +67,9 @@ function sample() {
   const start = demoStart;
   const path = shape.map((alt, i) => {
     const portion = i / (shape.length - 1);
-    return { alt, lat: 47.269 + Math.sin(portion * 6.28) * .004 + portion * .003, lon: 9.860 + Math.cos(portion * 12.56) * .003 + portion * .014, d: 5400 * portion, t: start + 2467000 * portion, mode: i < 17 || (i >= 28 && i < 44) ? "ski" : "lift" };
+    const skiing = i < 17 || (i >= 28 && i < 44);
+    const speed = skiing ? (3 + 40.4 * Math.abs(Math.sin(i * .49))) / 3.6 : 2.8;
+    return { alt, speed, lat: 47.269 + Math.sin(portion * 6.28) * .004 + portion * .003, lon: 9.860 + Math.cos(portion * 12.56) * .003 + portion * .014, d: 5400 * portion, t: start + 2467000 * portion, mode: i < 17 || (i >= 28 && i < 44) ? "ski" : "lift" };
   });
   const point = path[path.length - 1];
   return demoSample = { ...blank, id: "sample", sample: true, start, lat: point.lat, lon: point.lon, status: demoState, ski: 3300, up: 2100, total: 5400, descent: 547, climb: 547, maxSpeed: 43.4 / 3.6, skiAvg: 11.2 / 3.6, avg: 8.1 / 3.6, altitude: 1936, maxAlt: 1943, minAlt: 1665, runs: 2, slope: 21, maxSlope: 21, elapsed: 2467, skiTime: 1061, path };
@@ -132,7 +134,7 @@ function downsample(points, limit) {
   if (points.length <= limit) return points;
   const keep = new Set(Array.from({ length: limit }, (_, index) => Math.round(index * (points.length - 1) / (limit - 1))));
   points.forEach((point, index) => {
-    if (point.break || (index > 0 && point.mode !== points[index - 1].mode)) { keep.add(index); keep.add(index - 1); }
+    if (point.break || point.split || (index > 0 && point.mode !== points[index - 1].mode)) { keep.add(index); keep.add(index - 1); }
   });
   return points.filter((_, index) => keep.has(index));
 }
@@ -376,7 +378,7 @@ function mapPage() {
   }
   loadTerrain(mapArea);
   const { points, covered, terrainLayer, visiblePack, key } = mapScene(item);
-  const css = visiblePack ? ["#94c963", "#f0a12a", "#6b737a"] : ["#94c963", "#ffd58a", "#9dadce"];
+  const hasRoute = points.length > 1;
   const area = catalog.find(entry => entry.id === mapArea);
   const options = catalog.map(entry => '<option value="' + Terrain.escape(entry.id) + '"' +
     (entry.id === mapArea ? ' selected' : '') + '>' + Terrain.escape(entry.name) + '</option>').join("");
@@ -390,18 +392,16 @@ function mapPage() {
     '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
     button("Download map", "secondary map-import", "", "map-download-open") + '</header>' +
     '<div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
-    '</div><span class="offline-tag"><i></i>OFFLINE</span></div>' +
+    '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
     '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
-    viewport.create(visiblePack, points, key, settings.imperial, replayMarkers(item)) + '</div>' +
+    viewport.create(visiblePack, points, key, settings.imperial, replayMarkers(item, reviewMapPoints(item)), mapSpeedColors, !videoSync) + '</div>' +
     routeReplayControls(item) +
+    (hasRoute ? mapRouteLegend(visiblePack) : "") +
     videoMapControls(item) +
     '<div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
     '</select></div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
-    (points.length ? '<div class="map-legend"><span><i style="background:' + css[0] +
-      '"></i>Skiing by speed</span><span><i style="background:' + css[1] + '"></i>Lift</span><span><i style="background:' + css[2] +
-      '"></i>Other movement</span></div>' : "") +
     '<div class="map-footer">' +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
