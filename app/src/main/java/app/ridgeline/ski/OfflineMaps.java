@@ -20,9 +20,12 @@ final class OfflineMaps {
     private final Context context;
     private final File directory;
 
+    final TrailPoster posters;
+
     OfflineMaps(Context context) {
         this.context = context.getApplicationContext();
         directory = new File(context.getFilesDir(), "terrain-maps");
+        posters = new TrailPoster(directory);
     }
 
     String pack(String id) throws IOException {
@@ -57,7 +60,9 @@ final class OfflineMaps {
         AtomicFile entry = new AtomicFile(new File(directory, id + ".json"));
         if (!entry.getBaseFile().isFile()) return false;
         entry.delete();
-        return !entry.getBaseFile().exists();
+        if (entry.getBaseFile().exists()) return false;
+        posters.delete(id);
+        return true;
     }
 
     String importPack(Uri source) throws IOException, JSONException {

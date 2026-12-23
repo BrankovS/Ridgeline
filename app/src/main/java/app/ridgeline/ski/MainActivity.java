@@ -124,6 +124,16 @@ public class MainActivity extends Activity {
         web.getSettings().setTextZoom(100);
         web.addJavascriptInterface(new Bridge(), "Ridgeline");
         web.setWebViewClient(new WebViewClient() {
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (!"plans.invalid".equals(uri.getHost())) return null;
+                try {
+                    return new android.webkit.WebResourceResponse("image/jpeg", null, offlineMaps.posters.image(uri.getLastPathSegment(), Integer.parseInt(uri.getQueryParameter("page"))));
+                } catch (IOException | NumberFormatException missing) {
+                    return new android.webkit.WebResourceResponse("image/jpeg", null, null);
+                }
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
 
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -618,6 +628,10 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void cancelHudExport() {
             runOnUiThread(VIDEO_EXPORTS::cancelOrDiscard);
+        }
+        @JavascriptInterface public String planLabel(String id) { return offlineMaps.posters.label(id); }
+        @JavascriptInterface public boolean downloadPlan(String id, String query) {
+            return MAP_JOBS.fetchPoster(offlineMaps, id, query);
         }
         @JavascriptInterface public String mapCatalog() { return offlineMaps.list().toString(); }
         @JavascriptInterface public String mapJobs() { return MAP_JOBS.status(); }

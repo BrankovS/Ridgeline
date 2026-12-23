@@ -9,6 +9,7 @@ import org.json.JSONObject;
 final class MapJobs {
     private JSONObject search = message("idle", "");
     private JSONObject download = message("idle", "");
+    private JSONObject poster = message("idle", "");
     private String previousQuery;
     private JSONArray previousResults;
     private long lastSearch;
@@ -54,8 +55,11 @@ final class MapJobs {
                     synchronized (this) { download = message("working", progress); }
                 });
                 String id = maps.savePack(pack);
+                synchronized (this) { download = message("working", "Looking for an illustrated piste map…"); }
+                boolean illustrated = maps.posters.download(id, TrailPoster.nearby(pack), name);
                 String description = pack.optBoolean("mappedFeatures") ? "Offline map downloaded."
                     : "Terrain downloaded. Pistes and lifts were unavailable.";
+                description += illustrated ? " Piste plan saved." : " No matching plan. Try Map → Plan.";
                 synchronized (this) { download = with(message("done", description), "id", id); }
             } catch (IOException | JSONException | RuntimeException error) {
                 android.util.Log.w("Ridgeline", "Map download failed", error);
@@ -65,8 +69,22 @@ final class MapJobs {
         return true;
     }
 
+    synchronized boolean fetchPoster(OfflineMaps maps, String id, String query) {
+        if (id == null || !id.matches("faschina|[0-9a-f-]{36}") || query == null || query.trim().length() < 2 ||
+            query.length() > 120 || "working".equals(poster.optString("state"))) return false;
+        poster = with(message("working", "Downloading piste plan…"), "id", id);
+        new Thread(() -> {
+            boolean ok = maps.posters.download(id, query.trim(), "");
+            synchronized (this) {
+                poster = with(message(ok ? "done" : "error", ok ? "Piste plan saved offline." :
+                    "Could not load a plan. Check your connection or try another resort name or map number."), "id", id);
+            }
+        }, "Ridgeline piste plan").start();
+        return true;
+    }
+
     synchronized String status() {
-        return with(with(new JSONObject(), "search", search), "download", download).toString();
+        return with(with(with(new JSONObject(), "poster", poster), "search", search), "download", download).toString();
     }
 
     private static JSONObject message(String state, String detail) {

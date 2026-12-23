@@ -299,7 +299,7 @@ function loadTerrain(id) {
 }
 function selectMap(id) {
   mapArea = id;
-  if (mapLayer !== "pistes") mapLayer = "terrain";
+  if (mapLayer !== "pistes" && mapLayer !== "plan") mapLayer = "terrain";
   chosenSkiTrack = -1;
   try { localStorage.setItem("ridgeline-map-area", JSON.stringify(id)); } catch (_) {}
   if (tab === "map") render();
@@ -336,6 +336,7 @@ function mapJobStatus() {
     downloadPlaces = mapJobsState.search?.places ?? [];
     showDownloadPlaces();
   }
+  if (tab === "map" && mapLayer === "plan" && JSON.stringify(previous.poster) !== JSON.stringify(mapJobsState.poster)) render();
   const job = mapJobsState.download;
   if (job?.state === "done" && job.id && job.id !== lastDownloadedMap) {
     lastDownloadedMap = job.id;
@@ -353,7 +354,7 @@ function openMapDownload() {
       button("Done", "primary", "", "close"));
     return;
   }
-  modal("Download a ski area", "Search for a place or enter latitude, longitude. Downloaded maps open offline.",
+  modal("Download a ski area", "Search for a place or enter latitude, longitude. Includes an offline SkiMap.org piste plan when available. Search by resort name for the best match.",
     '<form id="map-search" class="map-search-form"><label for="map-query">Resort or coordinates</label>' +
     '<div class="map-search-line"><input id="map-query" type="search" maxlength="120" required placeholder="Place name or 47.2, 10.1">' +
     '<button type="submit" class="secondary">Search</button></div></form>' +
@@ -475,6 +476,7 @@ function mapPage() {
   }
   loadTerrain(mapArea);
   const { points, covered, terrainLayer, visiblePack, key } = mapScene(item);
+  const plan = mapLayer === "plan";
   const browsing = mapLayer === "pistes";
   const network = browsing && visiblePack ? skiMapNetwork(visiblePack) : null;
   const chosen = network?.items[chosenSkiTrack];
@@ -492,9 +494,10 @@ function mapPage() {
     ? "Offline GPS route · north up" : "GPS route · outside the installed terrain";
   const terrainPill = button("Terrain", "map-tab", "mountain", "map-terrain", 'aria-pressed="' + Boolean(terrainLayer && mapLayer !== "pistes") + '"');
   const pistePill = button("Tracks", "map-tab", "ski", "map-pistes", 'aria-pressed="' + (mapLayer === "pistes") + '"');
-  const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + !terrainLayer + '"');
-  return '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
-    '</h1><p class="page-copy">' + Terrain.escape(copy) + '</p></div>' +
+  const planPill = button("Plan", "map-tab", "mountain", "map-plan", 'aria-pressed="' + plan + '"');
+  const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + (!plan && !terrainLayer) + '"');
+  const heading = '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (plan ? "Piste plan" : browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
+    '</h1><p class="page-copy">' + Terrain.escape(plan ? area.name : copy) + '</p></div>' +
     '</header>' + disclosure("offline", "Offline maps & GPX", "download",
     '<div class="map-area"><label for="offline-area">Offline area</label><select id="offline-area">' + options +
     '</select></div>' +
@@ -503,9 +506,10 @@ function mapPage() {
     button("Import map", "secondary", "", "map-import") +
     (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
     '</div>') +
-    '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + trackPill +
-    '</div>' + (hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>' +
-    '<div class="' + (mapLayer === "pistes" ? "piste-view" : "") + '">' +
+    '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + planPill + trackPill +
+    '</div>' + (plan ? '' : hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>';
+  if (plan) return heading + trailPlan(area);
+  return heading + '<div class="' + (mapLayer === "pistes"  ? "piste-view" : "") + '">' +
     viewport.create(visiblePack, browsing ? [] : points, browsing ? key + ":ski" : key, settings.imperial,
       browsing ? [] : replayMarkers(item, points), mapSpeedColors, !videoSync, null,
       network ? { network, chosen: chosenSkiTrack } : null) + '</div>' +
@@ -577,16 +581,22 @@ function render() {
   const id = action ? focused.dataset.id : null;
   if (tab !== "map" && tab !== "compare") setMapFullscreen(false);
   const expanded = identity === tab ? [...screen.querySelectorAll('.fold-toggle[aria-expanded="true"]')].map(el => el.dataset.id) : [];
+  planObserver?.disconnect();
   viewport.detach();
   screen.innerHTML = { track: () => dashboard(data()), sessions: sessionsPage, map: mapPage, compare: comparisonPage, stats: statsPage, settings: settingsPage }[tab]();
   for (const toggle of screen.querySelectorAll(".fold-toggle")) {
     if (expanded.includes(toggle.dataset.id)) setDisclosure(toggle, true);
   }
   if (tab === "map") {
+    if (mapLayer === "plan") {
+      bindPlan();
+      updateFullscreenButton();
+    } else {
     viewport.bind(screen.querySelector(".map-viewport"), mapLayer === "pistes" ? null : routeMapPick, pickSkiTrack);
     updateFullscreenButton();
     updateReplay();
     setPlaybackButton();
+    }
   } else if (tab === "compare") {
     const map = screen.querySelector(".map-viewport");
     if (map) {
@@ -683,7 +693,7 @@ function refreshNative() {
   active = { ...blank, ...JSON.parse(latest) };
   if (active.status !== "idle") demo = false;
   if (tab === "track" && !demo) render();
-  if (tab === "map" && !mapSource && !demo && !viewport.dragging && lastPoint !== active.path.at(-1)?.t) {
+  if (tab === "map" && mapLayer !== "plan" && !mapSource && !demo && !viewport.dragging && lastPoint !== active.path.at(-1)?.t) {
     if (!replay.playing) render();
   }
 }
@@ -803,6 +813,11 @@ document.addEventListener("click", event => {
       break;
     case "reset-runs":
       saveRunCount(true);
+      break;
+    case "map-plan":
+      stopReplay();
+      mapLayer = "plan";
+      render();
       break;
     case "map-terrain":
     case "map-track":
