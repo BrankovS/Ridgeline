@@ -26,6 +26,10 @@ Use **Labels** on the map to switch between distance, local clock time, elapsed 
 
 Use the expand icon above the zoom buttons for a fullscreen map. Replay, labels, and map layers stay available. Tap the icon again or press Back on Android to return to the session map with the same view. Pinch or use + and − to zoom in or out. At maximum zoom the map spans about 12 m horizontally. **Fit map** brings the full route or terrain area back into view.
 
+## Ski recaps
+
+Open **Stats → Season Recap** to see a swipeable overview of your season, including ski days, runs, downhill distance, vertical, speed, and your longest ski day. Choose a season when recordings from several seasons are available. **Ski Day Recap** appears after saving and in saved sessions. It combines the recordings that started on the same local calendar day. **Share recap** opens the Android share sheet with the summary as text.
+
 ## Camera footage
 
 Open a saved session, choose **Video’s → Video koppelen**, and select a video using Android’s file picker. You can link multiple clips. Set the time of each clip’s first frame in seconds from the start of the session, or choose **Kies startpunt op kaart** and tap the recorded route. Use a negative offset when the camera started before the session.

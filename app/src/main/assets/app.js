@@ -162,6 +162,7 @@ function dashboard(item, review = false) {
     '<div class="actions">' + (review ? button("View route", "primary", "map", "route") : primary) + completionAction + '</div>' +
     (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
       button("Runs & lifts", "secondary", "ski", "review-trips") + button("Altitude & speed", "secondary", "stats", "review-charts") + '</div>' : "") +
+    (review ? recapCard(item.start) : '') +
     (review ? (android && !item.sample ? '<div class="support session-tools">' +
       button("Edit run count", "secondary", "", "edit-runs") +
       (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") + '</div>' : "")
@@ -174,14 +175,15 @@ function sessionsPage() {
   if (selected) return dashboard(selected, true);
   const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
     '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + formatDate(item.start) + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
-  return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
+  return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
+    (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
 }
 function statsPage() {
   const saved = history.filter(item => !item.sample);
   const sum = key => saved.reduce((accumulator, item) => accumulator + (item[key] ?? 0), 0);
   const maximum = key => saved.reduce((result, item) => Number.isFinite(item[key]) ? Math.max(result, item[key]) : result, -Infinity);
   const tile = (label, metricValue) => '<section class="surface stat-tile"><p>' + label + '</p><strong>' + metricValue + '</strong></section>';
-  return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") + '<div class="grid">' +
+  return pageIntro("Lifetime stats", "Totals across all your saved ski sessions.") + recapCard() + '<div class="grid">' +
     tile("Sessions", saved.length) + tile("Downhill runs", saved.reduce((total, item) => total + runCount(item), 0)) +
     tile("Ski distance", value(sum("ski"), "distance") + " " + unit("distance")) + tile("Vertical descent", value(sum("descent"), "height") + " " + unit("height")) +
     tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Time skiing", timeLabel(sum("skiTime"))) +
@@ -514,6 +516,7 @@ function saveRunCount(detected = false) {
 function saveDemo() {
   history = [{ ...sample(), id: "demo-" + Date.now(), status: "finished" }, ...history];
   localStorage.setItem("ridgeline-preview-sessions", JSON.stringify(history));
+  recentlySavedDay = history[0].start;
 }
 function exportGpx(item) {
   if (!item.path.length) { notify("Record a route before exporting."); return; }
@@ -560,7 +563,14 @@ window.onRidgelineEvent = event => {
     notify("Offline map installed.");
   } else if (event === "map-import-error") notify("Choose a valid Ridgeline map JSON file under 6 MB.");
   else if (event === "map-credit-error") notify("OpenStreetMap and Mapzen provide the offline map data.");
-  else if (event === "saved") { loadHistory(); navigate("sessions"); notify("Session saved."); }
+  else if (event === "saved") {
+    const known = new Set(history.map(item => item.id));
+    const savedId = active.id;
+    loadHistory();
+    recentlySavedDay = (history.find(item => item.id === savedId) ?? history.find(item => !known.has(item.id)))?.start ?? null;
+    navigate("sessions");
+    notify("Session saved.");
+  }
   else if (event === "discarded") { navigate("track"); notify("Session discarded."); }
   else if (event === "empty") notify("No GPS data was recorded. The session was discarded.");
   else if (event === "permission") notify("Allow precise location to record a ski session.");
@@ -602,7 +612,7 @@ document.addEventListener("click", event => {
   if (action.startsWith("tab-")) { navigate(action.slice(4)); return; }
   const current = tab === "sessions" ? selected : tab === "map" ? shownRoute() : data();
   if (action.startsWith("video-") && videoAction(action, current)) return;
-  if (reviewAction(action, current, control)) return;
+  if (reviewAction(action, current, control) || handleRecapAction(action, control)) return;
   switch (action) {
     case "units":
       settings.imperial = !settings.imperial;

@@ -330,6 +330,14 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public void shareRecap(String text) {
+            if (text == null || text.trim().isEmpty() || text.length() > 2_000) return;
+            runOnUiThread(() -> {
+                Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(share, null));
+            });
+        }
+
         @JavascriptInterface public void setMapFullscreen(boolean enabled) {
             runOnUiThread(() -> applyMapFullscreen(enabled));
         }
