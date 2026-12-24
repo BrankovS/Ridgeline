@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41.3]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo '85cdd22688c78a76dd76cecb2958919162eb2ddb3dea2802d1df370e323ca36d  Ridgeline-1.41.3.apk' | sha256sum -c -
+          gh release create v1.41.3 Ridgeline-1.41.3.apk --repo BrankovS/Ridgeline --target c0d27da15a1f085dc3420faf939f2a51dbedcabe --prerelease --title 'Ridgeline 1.41.3 test build' --notes 'Group lifetime totals and season tools, streamline personal records and load them on demand. Android hardware testing is pending. Back up before trying this build.'
