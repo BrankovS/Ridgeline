@@ -37,7 +37,7 @@ function recordsFor(entries) {
   return records;
 }
 
-function personalRecords(entriesSource=history) {
+function personalRecords(entriesSource=history, compact=false) {
   const records = recordsFor(entriesSource);
   const specs = [
     ["speed", "Fastest speed", v => measured(v, "speed")],
@@ -56,6 +56,14 @@ function personalRecords(entriesSource=history) {
       "secondary record-entry", "", "record-open", 'data-id="' + Terrain.escape(item.id) +
       '" data-run="' + (trip?.number ?? "") + '"');
   }).join("");
+  if (compact) {
+    const badges = milestoneBadges(records, "");
+    return '<section class="day-menu best-list" aria-label="Personal records">' +
+      (entries || '<p>Save a session to see your personal records.</p>') + '</section>' +
+      '<div class="day-menu lifetime-links">' +
+      button('<span>Badge collection</span>'+icon("chevron"), "day-link", "runs", "badges") +
+      (badges ? disclosure("milestone-list","Milestone badges","mountain",badges) : "") + '</div>';
+  }
   return '<section class="surface personal-records"><h3>Personal Records</h3>' +
     (entries || '<p>Save a session to see your personal records.</p>') +
     (entriesSource===history?button("Badge collection","secondary history-link","runs","badges"):"") + milestoneBadges(records, "Milestone badges") + '</section>';
@@ -73,7 +81,7 @@ function milestoneBadges(records, heading) {
       "secondary earned-badge", "", "record-open", 'data-id="' + Terrain.escape(record.item.id) +
       '" data-run="' + (record.trip?.number ?? "") + '"');
   }).join("");
-  return badges ? '<div class="milestones"><h3>' + heading + '</h3><div class="record-badges">' + badges + '</div></div>' : "";
+  return badges ?  '<div class="milestones">' + (heading ? '<h3>' + heading + '</h3>' : '') + '<div class="record-badges">' + badges + '</div></div>' : "";
 }
 
 function shareSummary(item, period = null) {

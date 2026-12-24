@@ -335,21 +335,31 @@ function statsPage() {
   const saved = history.filter(item => !item.sample);
   const sum = key => saved.reduce((accumulator, item) => accumulator + (item[key] ?? 0), 0);
   const maximum = key => saved.reduce((result, item) => Number.isFinite(item[key]) ? Math.max(result, item[key]) : result, -Infinity);
-  const tile = (label, metricValue) => '<section class="surface stat-tile"><p>' + label + '</p><strong>' + metricValue + '</strong></section>';
-  return '<h1 class="page-title">Lifetime stats</h1>' +
+  const stat = (label, amount) => '<div><dt>'+label+'</dt><dd>'+amount+'</dd></div>';
+  const link = (label, glyph, action) =>
+    button('<span>'+label+'</span>'+icon("chevron"), "day-link", glyph, action);
+  const runs = saved.reduce((total, item) => total + runCount(item), 0);
+  const moving = saved.reduce((seconds, item) => seconds + skiSeconds(item), 0);
+  const more = '<dl class="lifetime-more">'+
+    stat("Recorded time", timeLabel(sum("elapsed"))) +
+    stat("Total distance", measured(sum("total"), "distance")) +
+    stat("Highest altitude", measured(maximum("maxAlt"), "height")) + '</dl>' +
+    '<p>Moving ski time includes descents and short traverses. Recorded time also includes lift rides and stops.</p>';
+  return '<article class="lifetime"><h1 class="page-title">Lifetime stats</h1>' +
     '<div class="stats-switch" role="group" aria-label="Statistics">' +
-    button("Overview", "", "", "stats-view", 'data-id="overview" aria-pressed="true"') +
-    button("Records", "", "", "stats-view", 'data-id="records" aria-pressed="false"') + '</div>' +
-    '<div id="overview"><div class="grid stats-grid">' +
-    tile("Sessions", saved.length) + tile("Downhill runs", saved.reduce((total, item) => total + runCount(item), 0)) +
-    tile("Ski distance", value(sum("ski"), "distance") + " " + unit("distance")) + tile("Vertical descent", value(sum("descent"), "height") + " " + unit("height")) +
-    tile("Top speed", value(saved.length ? maximum("maxSpeed") : 0, "speed") + " " + unit("speed")) + tile("Moving ski time", timeLabel(saved.reduce((seconds, item) => seconds + skiSeconds(item), 0))) +
-    '</div>' + disclosure("totals", "More totals & time", "clock", '<div class="grid stats-grid">' +
-    tile("Recorded time", timeLabel(sum("elapsed"))) +
-    tile("Total distance", value(sum("total"), "distance") + " " + unit("distance")) + tile("Highest altitude", saved.length ? value(maximum("maxAlt"), "height") + " " + unit("height") : "—") + '</div>' +
-    '<p class="page-copy">Moving ski time includes descents and short traverses. Recorded time includes lift rides and stops while recording.</p>') +
-    button("Piste difficulty", "secondary history-link", "slope", "difficulty") + recapCard() + button("Season map","secondary history-link","map","season-film") + button("Ski passport", "secondary history-link", "map", "passport") + button("Resorts, pistes & lifts", "secondary history-link", "map", "piste-history") +
-    '</div><div id="records" hidden>' + personalRecords() + '</div>';
+    button("Overview", "", "", "stats-view", 'data-id="overview" aria-pressed="true" aria-controls="overview"') +
+    button("Records", "", "", "stats-view", 'data-id="records" aria-pressed="false" aria-controls="records"') + '</div>' +
+    '<div id="overview"><section class="day-menu lifetime-card" aria-label="Lifetime totals">' +
+    '<dl class="lifetime-grid">'+stat("Ski distance", measured(sum("ski"),"distance")) +
+    stat("Vertical descent", measured(sum("descent"),"height")) +
+    stat("Sessions", saved.length) + stat("Downhill runs", runs) +
+    stat("Top speed", measured(saved.length ? maximum("maxSpeed") : 0,"speed")) +
+    stat("Moving ski time", timeLabel(moving)) + '</dl>' +
+    disclosure("totals", "More totals & time", "clock", more) + '</section>' +
+    recapCard() + '<div class="day-menu lifetime-links">' +
+    link("Season map","play","season-film") + link("Ski passport","map","passport") +
+    link("Resorts, pistes & lifts","mountain","piste-history") + link("Piste difficulty","slope","difficulty") +
+    '</div></div><div id="records" hidden></div></article>';
 }
 function openSession(entry) {
   if (!entry || !android || entry.sample) return entry;
@@ -1076,7 +1086,12 @@ document.addEventListener("click", event => {
   if (reviewAction(action, current, control) || handleRecapAction(action, control) || handleComparisonAction(action, current)) return;
   switch (action) {
     case "stats-view":
-      for (const view of screen.querySelectorAll(".stats-switch button")) {
+      // Building the records list reads full tracks. Overview only needs summaries.
+      if (control.dataset.id === "records") {
+        const panel = screen.querySelector("#records");
+        if (!panel.hasChildNodes()) panel.innerHTML = personalRecords(history, true);
+      }
+      for (const view of screen.querySelectorAll(".lifetime .stats-switch button")) {
         view.setAttribute("aria-pressed", String(view === control));
         document.getElementById(view.dataset.id).hidden = view !== control;
         if(view===control) enterView(document.getElementById(view.dataset.id));

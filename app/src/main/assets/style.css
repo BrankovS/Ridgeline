@@ -1128,3 +1128,29 @@ body:not(.map-fullscreen) .atlas.map-stage .map-viewport {height:clamp(314px,48d
  .atlas .replay-actions svg {display:none}
 }
 .atlas-note {display:block;width:fit-content;margin:6px auto;padding:3px 8px;border-radius:8px;background:var(--panel);color:var(--muted);font-size:11px}
+
+/* Lifetime overview and personal records */
+.lifetime .page-title {font-size:min(8vw,calc(28px * var(--scale)));margin:0;letter-spacing:-.04em}
+.lifetime .stats-switch,.lifetime .recap-entry {margin:14px 0}
+.lifetime dl {margin:0;font-variant-numeric:tabular-nums}
+.lifetime dd {margin:0;font-weight:700;letter-spacing:-.035em;overflow-wrap:anywhere}
+.lifetime dt,.lifetime p {color:var(--muted);font-size:calc(12px * var(--scale));line-height:1.45}
+.lifetime-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0;padding:18px 0}
+.lifetime-grid div {padding-inline:3px}
+.lifetime-grid div:nth-child(even) {padding-left:14px;border-left:1px solid var(--edge)}
+.lifetime-grid dd {margin-top:4px;font-size:min(4.7vw,calc(18px * var(--scale)))}
+.lifetime-grid div:nth-child(-n+2) dd {font-size:min(6vw,calc(24px * var(--scale)));color:var(--ice)}
+.lifetime-more div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0}
+.lifetime-more dd {font-size:calc(14px * var(--scale))}
+.lifetime p {padding:8px 0;margin:0}
+.lifetime .recap-entry {background:linear-gradient(115deg,var(--selected),var(--panel));color:var(--text);border-color:var(--edge);padding:14px}
+.lifetime .recap-entry small {color:var(--muted)}
+.lifetime .recap-symbol,.lifetime .recap-entry>svg {color:var(--ice)}
+.lifetime-links .day-link {padding:14px 0;min-height:53px;gap:12px}
+.lifetime-links .day-link>svg:first-child {width:18px;height:18px}
+.best-list {margin-bottom:14px}
+.best-list .record-entry {min-height:64px;padding:13px 0;margin:0;background:transparent;border:none;border-radius:0;box-shadow:none;gap:12px}
+.best-list .record-entry+.record-entry {border-top:1px solid var(--edge)}
+.best-list .record-entry b {font-variant-numeric:tabular-nums;white-space:nowrap;font-size:min(4vw,calc(15px * var(--scale)))}
+.best-list .record-entry small {font-weight:450;font-size:calc(11px * var(--scale))}
+.best-list p {padding:20px 4px}
