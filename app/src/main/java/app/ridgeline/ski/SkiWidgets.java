@@ -89,10 +89,16 @@ public final class SkiWidgets {
             default -> new int[] {R.drawable.widget_glacier, R.drawable.widget_glacier_action, 0xff71e2ce, R.drawable.widget_glacier_mark, R.drawable.widget_glacier_ridge};
         };
         var views = new RemoteViews(context.getPackageName(), R.layout.ski_widget);
-        views.setInt(R.id.widget_root, "setBackgroundResource", colors[0]);
+        boolean light = prefs.optBoolean("light");
+        if (light) colors[2] = 0xff19394b;
+        views.setInt(R.id.widget_root, "setBackgroundResource", light ? R.drawable.widget_light : colors[0]);
+        for (int id : new int[]{R.id.widget_vertical, R.id.widget_distance, R.id.widget_speed,
+                R.id.widget_vertical_label, R.id.widget_distance_label, R.id.widget_speed_label, R.id.widget_stats}) {
+            views.setTextColor(id, light ? 0xff122638 : android.graphics.Color.WHITE);
+        }
         views.setInt(R.id.widget_action, "setBackgroundResource", colors[1]);
         views.setTextColor(R.id.widget_brand, colors[2]);
-        views.setImageViewResource(R.id.widget_mark, colors[3]);
+        views.setImageViewResource(R.id.widget_mark, light ? R.drawable.widget_light_mark : colors[3]);
         views.setImageViewResource(R.id.widget_ridge, colors[4]);
         views.setTextColor(R.id.widget_title, colors[2]);
         String status = switch (state) {

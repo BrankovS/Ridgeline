@@ -41,7 +41,7 @@ const dialog = document.querySelector("#dialog");
 const tabs = document.querySelector("#tabs");
 const toast = document.querySelector("#toast");
 const pages = { track: ["snow", "Track"], sessions: ["sessions", "Sessions"], map: ["map", "Map"], stats: ["stats", "Stats"], settings: ["settings", "Settings"] };
-const defaults = { imperial: false, auto: true, scale: "100", animations: true, theme: "glacier" };
+const defaults = { light: false, imperial: false, auto: true, scale: "100", animations: true, theme: "glacier" };
 const displayOptions = {
   scale: { "90": "90%", "100": "100%", "110": "110%", "120": "120%" },
   theme: { glacier: "Glacier", twilight: "Twilight", ember: "Ember", pine: "Pine", alpenglow: "Alpenglow", polar: "Polar", aurora: "Aurora", midnight: "Midnight", contrast: "High contrast" }
@@ -54,6 +54,7 @@ function applyDisplay() {
   const summary=document.getElementById("summary-display");
   if(summary) summary.textContent=appearanceSummary();
   document.documentElement.dataset.theme = settings.theme;
+  document.documentElement.dataset.mode = settings.light ? "light" : "dark";
   document.documentElement.dataset.motion = settings.animations ? "on" : "off";
   document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
   document.querySelectorAll(".theme-sample").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.theme===settings.theme)));
@@ -71,7 +72,8 @@ function scenicRidge(){
 }
 
 function appearance(){
-  return '<section class="surface display-settings"><h3>Colour theme</h3>'+
+  return '<section class="surface display-settings">'+
+    '<label class="setting daylight"><strong>Light mode</strong><input type="checkbox" id="light"'+(settings.light?" checked":"")+'></label><h3>Colour theme</h3>'+
     '<div class="theme-gallery" role="group" aria-label="Colour theme">'+Object.entries(displayOptions.theme).map(([id,name])=>
       '<button class="theme-sample" data-action="pick-theme" data-theme="'+id+'" aria-pressed="'+(settings.theme===id)+'">'+scenicRidge()+
       '<span>'+name+'</span></button>').join("")+'</div>'+
@@ -263,7 +265,7 @@ function dashboard(item, review = false, preview = false) {
     '<div class="status"><div class="status-line"><span class="dot '+state+'"></span>'+statuses[current] +
     '</div><span class="chip">'+(item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause")+'</span></div>' +
     '<div class="actions">'+primary+secondary+'</div>' +
-    '<section class="track-board" aria-label="Dashboard">'+board(item,minimal)+
+    tourOffer() + '<section class="track-board" aria-label="Dashboard">'+board(item,minimal)+
     (item.path.length > 1 ? profile(item) : "")+'</section>' +
     '<div class="day-menu">'+disclosure("metrics","Detailed stats & GPS","stats",details)+
     disclosure("tools","Route & export","share",tools)+link("Edit dashboard","settings","studio")+'</div></article>';
@@ -720,7 +722,7 @@ function mapPage() {
     (terrainLayer && !visiblePack && !loading ? '<p class="page-copy">' + Terrain.escape(area.name) + ' could not be loaded.</p>' : "");
 }
 function appearanceSummary() {
-  return displayOptions.theme[settings.theme]+" · "+settings.scale+"% · Animations "+(settings.animations?"on":"off");
+  return displayOptions.theme[settings.theme]+(settings.light?" · Light":"")+" · "+settings.scale+"% · Animations "+(settings.animations?"on":"off");
 }
 
 function settingsPage() {
@@ -745,6 +747,7 @@ function settingsPage() {
     (android?.backup?section("backup","Backup & restore","download","Import or export a ZIP file",
       '<div class="surface"><p>Save sessions and settings to a ZIP file, or merge a backup into this device.</p><div class="support review-links">'+
       button("Export backup","secondary","download","backup-export")+button("Import backup","secondary","","backup-import")+'</div></div>'):"")+
+    button(icon("snow")+'<span>Tutorial<small>'+(tourDutch?"Rondleiding in 5 stappen":"Five steps to get started")+'</small></span>'+icon("chevron"),"tour-link","", "tour-start", 'aria-haspopup="dialog"')+
     section("sample","Sample dashboard","play",demo?"Sample enabled":"Explore a recorded ski day",
       '<div class="surface"><p>Sample sessions are excluded from lifetime stats.</p><div class="support">'+
       button(demo?"Hide sample":"Show sample","secondary","mountain","demo",android&&active.status!=="idle"?"disabled":"")+'</div></div>')+
@@ -846,6 +849,7 @@ function sessionBack(){
 }
 window.ridgeBack=()=>{
  if(dialog.open){
+   if (dialog.querySelector(".tour") && tourIndex>0) { showTour(tourIndex-1); return true; }
    const close=dialog.querySelector('[data-action="close"]');
    if(close)close.click();else dialog.close();
  }else if(tab==="sessions"&&selected)sessionBack();
@@ -1021,8 +1025,8 @@ document.addEventListener("change", event => {
     selectMap(event.target.value);
     return;
   }
-  if(event.target.id==="animations") {
-    settings.animations=event.target.checked;
+  if(event.target.id==="animations" || event.target.id==="light") {
+    settings[event.target.id]=event.target.checked;
     applyDisplay();
     saveSettings();
     return;
@@ -1055,6 +1059,7 @@ document.addEventListener("click", event => {
   const control = event.target.closest("[data-action]");
   if (!control || control.disabled) return;
   const action = control.dataset.action;
+  if(action.startsWith("tour-")) return tourAction(action);
   if(action==="pick-theme") {
     settings.theme=control.dataset.theme;
     applyDisplay();

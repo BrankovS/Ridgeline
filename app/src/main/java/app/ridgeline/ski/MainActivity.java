@@ -70,6 +70,30 @@ public class MainActivity extends Activity {
     private String pendingExport;
     private boolean mapFullscreen;
     private int normalSystemUi;
+    private Boolean daylight;
+
+    private void updateDaylight(boolean light) {
+        if (isDestroyed() || (daylight != null && daylight == light)) return;
+        daylight = light;
+        int color = light ? Color.rgb(237, 243, 247) : BACKGROUND;
+        root.setBackgroundColor(color);
+        if (web != null) web.setBackgroundColor(color);
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(color);
+            getWindow().setNavigationBarColor(color);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = getWindow().getInsetsController();
+            int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (bars != null) bars.setSystemBarsAppearance(light ? flags : 0, flags);
+        } else {
+            View decor = getWindow().getDecorView();
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int current = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(light ? current | flags : current & ~flags);
+        }
+    }
     private OnBackInvokedCallback fullscreenBack;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -555,7 +579,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void syncDisplaySettings(String payload) {
             try {
-                SkiBackup.saveSettings(MainActivity.this, new JSONObject(payload));
+                JSONObject display = new JSONObject(payload);
+                SkiBackup.saveSettings(MainActivity.this, display);
+                runOnUiThread(() -> updateDaylight(display.optBoolean("light")));
                 SkiWidgets.refresh(MainActivity.this, true);
             } catch (JSONException error) {
                 android.util.Log.w("Ridgeline", "Could not store display settings", error);
