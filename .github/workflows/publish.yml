@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41.4]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo 'f8d90fffacf8b6269c660f519ea71acc382b6ee218e66ea7fbb63c577ee065b9  Ridgeline-1.41.4.apk' | sha256sum -c -
+          gh release create v1.41.4 Ridgeline-1.41.4.apk --repo BrankovS/Ridgeline --target 02227acd6c6447ea32a86c8f2475a7824b25a385 --prerelease --title 'Ridgeline 1.41.4 test build' --notes 'Keep recording controls at the top of Track, group live readings and simplify dashboard tools. Android hardware testing is pending. Back up before trying this build.'
