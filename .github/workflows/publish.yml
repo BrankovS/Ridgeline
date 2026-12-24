@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41.1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo '2b870c725953a73c5c8d300e3e013ebdfb926323d1dcfbf9cb80790c95c6b00b  Ridgeline-1.41.1.apk' | sha256sum -c -
+          gh release create v1.41.1 Ridgeline-1.41.1.apk --repo BrankovS/Ridgeline --target f6889dc52b1ad8653ca25f323db3bf65daeb5855 --prerelease --title 'Ridgeline 1.41.1 test build' --notes 'Group saved sessions by month and organize session actions under stats, analysis, editing and sharing. Android hardware testing is pending. Back up before trying this build.'
