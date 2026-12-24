@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41.5]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo '618cfbf9ea890bb51b62883069bc5950848c61c9cd961cfc9e2676a2c5fb12e9  Ridgeline-1.41.5.apk' | sha256sum -c -
+          gh release create v1.41.5 Ridgeline-1.41.5.apk --repo BrankovS/Ridgeline --target 3f3bf2f3bb7ed5ccb1e9fe7a3e951c362f76bbea --prerelease --title 'Ridgeline 1.41.5 test build' --notes 'Add a five-step Dutch and English tutorial and light mode for all nine colour themes. Android hardware testing is pending. Back up before trying this build.'
