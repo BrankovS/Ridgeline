@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.41.2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo '9717385d65096c26b8e194477ff4fd5a7e674264de55746600965934f0e7d8bc  Ridgeline-1.41.2.apk' | sha256sum -c -
+          gh release create v1.41.2 Ridgeline-1.41.2.apk --repo BrankovS/Ridgeline --target 01768e1a30093a9edad3b96000b4c4e105007839 --prerelease --title 'Ridgeline 1.41.2 test build' --notes 'Simplify Map and replay controls. Read resort and session data in the background and reuse saved route geometry. Android hardware testing is pending. Back up before trying this build.'
