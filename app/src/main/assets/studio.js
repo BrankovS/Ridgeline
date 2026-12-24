@@ -215,13 +215,6 @@ function personalPick(target){
  next()
  }
 }
-function sessionLinks(item){
- const trips=readLocal(tripKey,[]);
- return '<div class="review-links dashboard-review">'+button("Add GPX data","secondary","download","personal")+
- (android?.correctSection?button("Check lifts","secondary","lift","verify-lifts"):"")+(item.priorSession||item.canRestore?button("Undo merge","secondary","","undo-import"):"")+
- trips.map((t,i)=>t.ids.includes(item.id)?button(Terrain.escape(t.name),"secondary","sessions","holiday-return",'data-id="'+i+'"'):"").join("")+'</div>';
-}
-
 async function verifyLifts(item){
  reviewDialog("Check lifts",'<div id="rides">Checking offline maps…</div>');
  const box=dialog.querySelector("#rides"),{points}=RouteReview.route(item);

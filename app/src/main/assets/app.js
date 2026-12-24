@@ -231,58 +231,105 @@ function dashboard(item, review = false, preview = false) {
     metric("Ski vertical", "vertical", item.descent, "height", "Ascent", value(item.climb, "height"), "Total", value(item.climb + item.descent, "height")),
     altitude
   ];
+  if(review)return sessionDetail(item,readings,automatic);
   const statuses = { idle: "Ready to track", waiting: "Waiting for GPS", ready: "Tracking · finding direction", ski: "Recording descent", lift: settings.auto ? "Lift detected · ski stats paused" : "Tracking uphill movement", flat: "Tracking · waiting for descent", paused: "Recording paused", example: "Sample descent", finished: "Saved session" };
-  const tracked = !review && !["idle", "example"].includes(current);
+  const tracked = !["idle", "example"].includes(current);
   const primary = tracked && current !== "paused" ? button("Pause tracking", "primary", "pause", "pause") : button(current === "paused" ? "Resume tracking" : "Start tracking", "primary", "play", current === "paused" ? "resume" : "start");
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
-  const tools = review
-    ? '<div class="tool-list">' + button("Piste difficulty", "secondary", "slope", "difficulty-day") + button("Export GPX", "secondary", "share", "export") +
-      (!item.sample ? button("Day timeline","secondary","timer","day-timeline") + button("Personal bests","secondary","timer","repeat-runs") +
-        (android?.correctSection ? button("Session editor","secondary","settings","edit-section") : "") +
-        (android?.mountainWeather ? button("Mountain weather","secondary","mountain","day-weather") : "") : "") +
-      button("Technique", "secondary", "slope", "technique") +
-      button("Video recap", "secondary", "video", "movie") +
-      button("Compare with GPX", "secondary", "compare", "compare-open") +
-      (!item.sample ? button("Share summary card", "secondary", "share", "summary-card") : "") +
-      (android && !item.sample ? button("Edit run count", "secondary", "runs", "edit-runs") +
-        (android.trimSession && item.path.length > 1 ? button("Trim recording", "secondary", "timer", "trim-open") : "") +
-        (canLinkVideo(item) ? button("Video’s", "secondary", "video", "video-menu") : "") : "") +
-      '</div>' + recapCard(item.start) +
-      (!item.sample ? button("Delete session", "danger", "", "session-delete") : "")
-    : '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
+  const tools = '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
       button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
   const minimal='<div class="grid">' +
     readings.map(r => r.card).join("") + '</div>' +
-    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(review || current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
+    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
     '</div>';
   if(preview)return minimal;
-  const layout=html=>review?html:board(item,html);
-  return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="' + (review ? "tab-sessions" : "gps") + '" aria-label="' + (review ? "Back to sessions" : "GPS status") + '">' + icon(review ? "back" : "gps") +
+  return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="gps" aria-label="GPS status">' + icon("gps") +
     '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
-    '<div class="status"><div class="status-line"><span class="dot ' + (item.sample && !review ? "demo" : current === "ski" ? "live" : current) + '"></span>' + (review ? formatDate(item.start) : statuses[current]) +
-    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + layout(minimal)+'<div class="actions">' + (review ? button("View route", "primary", "map", "route") +
-      button("Runs & lifts", "secondary", "ski", "review-trips", item.path.length > 1 ? "" : "disabled") : primary + secondary) + '</div>' +
-    (review&&item.imports?'<p class="page-copy">Personal GPX · '+item.imports.length+' import(s) · GPS estimates</p>':"")+
+    '<div class="status"><div class="status-line"><span class="dot ' + (item.sample ? "demo" : current === "ski" ? "live" : current) + '"></span>' + statuses[current] +
+    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + board(item,minimal)+'<div class="actions">' + primary + secondary + '</div>' +
     (item.path.length > 1 ? profile(item) : "") +
-    (!review?button("Edit dashboard","secondary history-link","settings","studio"):"")+disclosure("metrics", "Detailed stats & GPS", "stats",
+    button("Edit dashboard","secondary history-link","settings","studio")+disclosure("metrics", "Detailed stats & GPS", "stats",
       drawDeck(item,deck(item).map((_,k)=>[k,false,k===7]))+'<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
       formatCoordinate(item.lon, true) + '</div></div>' +
       (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
-        (!review ? button("Runs & lifts", "secondary", "ski", "review-trips") : "") +
+        button("Runs & lifts", "secondary", "ski", "review-trips") +
         button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "")) +
-    (review&&!item.sample?sessionLinks(item):"")+
-    disclosure("tools", review ? "Session tools & sharing" : "Route & export", "share", tools);
+    disclosure("tools", "Route & export", "share", tools);
 }
 function pageIntro(title, copy) {
   return '<h1 class="page-title">' + title + '</h1><p class="page-copy">' + copy + '</p>';
 }
+let sessionListOffset=0;
+
 function sessionsPage() {
-  if (selected) return dashboard(selected,true);
-  const list = [...history].sort((a, b) => b.start - a.start).map((item) =>
-    '<button class="surface row list-button" data-action="session" data-id="' + item.id + '"><span class="date-block"><b>'+new Date(item.start).getDate()+'</b>'+new Date(item.start).toLocaleDateString(undefined,{month:"short"})+'</span><div><h3>' + (item.sample ? "Sample session" : titleFor(item)) + '</h3><p>' + new Date(item.start).getFullYear() + ' · ' + runCount(item) + ' runs · ' + value(item.ski, "distance") + " " + unit("distance") + '</p></div>' + icon("chevron") + '</button>').join("");
-  return pageIntro("Sessions", "Review your ski days, elevation profiles, and routes.") +
-    button('Import GPX','secondary history-link','download','personal')+'<div class="comparison-entry">' + button("Holidays","secondary","sessions","holidays")+button("Compare routes", "secondary", "compare", "compare-open") + '</div>' +
-    (recentlySavedDay == null ? "" : recapCard(recentlySavedDay)) + (list || '<div class="surface empty"><h3>No saved sessions yet</h3><p>Finish a recording to see it here.</p><div class="support">' + button("Back to tracker", "secondary", "ski", "tab-track") + '</div></div>');
+  if(selected) return dashboard(selected,true);
+  const items=[...history].sort((a,b)=>b.start-a.start);
+  const month=new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"});
+  const weekday=new Intl.DateTimeFormat(undefined,{weekday:"short"});
+  let group="",list="";
+  for(const item of items){
+    const stamp=month.format(item.start);
+    if(stamp!==group){
+      if(group)list+='</div>';
+      group=stamp;
+      list+='<h2 class="log-month">'+stamp+'</h2><div class="log-list">';
+    }
+    const runs=runCount(item);
+    const date='<span class="log-date">'+weekday.format(item.start)+'<b>'+new Date(item.start).getDate()+'</b></span>';
+    const title=item.sample?"Sample session":titleFor(item);
+    const body='<span class="log-body"><b>'+title+'</b><small>'+runs+(runs===1?" run":" runs")+' · '+timeLabel(item.elapsed)+'</small></span>';
+    list+=button(date+body+'<strong>'+measured(item.ski,"distance")+'</strong>'+icon("chevron"),
+      "log-row","","session",'data-id="'+Terrain.escape(item.id)+'"');
+  }
+  return '<div class="logbook"><header><h1>Sessions</h1>'+button("Import GPX","secondary","download","personal")+'</header>'+
+    '<div class="log-switch">'+button("Holidays","","sessions","holidays")+button("Compare routes","","compare","compare-open")+'</div>'+
+    (recentlySavedDay==null?"":recapCard(recentlySavedDay))+
+    (list?list+'</div>':'<div class="surface empty"><h3>No saved sessions yet</h3><p>Record a ski day or import a GPX file.</p>'+button("Back to tracker","secondary","ski","tab-track")+'</div>')+'</div>';
+}
+
+function sessionDetail(item,readings,automatic){
+  const personal=!item.sample,trace=item.path.length>1;
+  const row=(name,glyph,action,attrs="")=>button('<span>'+name+'</span>'+icon("chevron"),"day-link",glyph,action,attrs);
+  const section=(id,title,glyph,body)=>body?disclosure(id,title,glyph,body):"";
+  const stat=(label,v)=>'<div><dt>'+label+'</dt><dd>'+v+'</dd></div>';
+  const main='<dl class="day-highlights">'+stat("Ski distance",measured(item.ski,"distance"))+
+    stat("Vertical",measured(item.descent,"height"))+'</dl><dl class="day-facts">'+
+    stat("Runs",runCount(item))+stat("Max speed",measured(item.maxSpeed,"speed"))+stat("Duration",timeLabel(item.elapsed))+'</dl>';
+  const extraStats=[
+    ["Moving ski time",timeLabel(skiSeconds(item))],
+    ["Max altitude",measured(item.maxAlt,"height")],
+    ["Final altitude",measured(item.altitude,"height")],
+    ["Final speed",measured(item.path.at(-1)?.speed,"speed")],
+    ["Final slope",measured(item.slope,"slope")]
+  ];
+  const details=(trace?row("Session charts","stats","review-charts"):"")+
+    row("Units · "+(settings.imperial?"Imperial":"Metric"),"settings","units")+
+    row("Max slope · "+measured(item.maxSlope,"slope"),"slope","slope-info")+
+    '<div class="day-values">'+extraStats.map(([label,v])=>'<div><span>'+label+'</span><b>'+v+'</b></div>').join("")+'</div>'+
+    '<div class="grid">'+readings.map(r=>r.breakdown).join("")+'</div>'+
+    '<div class="coordinates"><div><span>LAT</span>'+formatCoordinate(item.lat,false)+'</div><div><span>LON</span>'+formatCoordinate(item.lon,true)+'</div></div>'+
+    '<small>'+(automatic?"Auto lift pause":"Manual pause")+(item.imports?' · Personal GPX · '+item.imports.length+' import(s) · GPS estimates':'')+'</small>';
+  const analysis=(personal?row("Day timeline","clock","day-timeline")+row("Personal bests","timer","repeat-runs"):"")+
+    row("Technique","ski","technique")+row("Piste difficulty","slope","difficulty-day")+
+    (personal&&android?.mountainWeather?row("Mountain weather","mountain","day-weather"):"")+
+    row("Compare with GPX","compare","compare-open");
+  const edits=personal?(
+    (android?.correctSection?row("Session editor","settings","edit-section")+row("Check lifts","lift","verify-lifts"):"")+
+    (android?.trimSession&&trace?row("Trim recording","timer","trim-open"):"")+
+    (android?row("Edit run count","runs","edit-runs"):"")+
+    row("Add GPX data","download","personal")+
+    (item.priorSession||item.canRestore?row("Undo merge","back","undo-import"):"")+
+    row("Delete session","minus","session-delete")):"";
+  const media=(canLinkVideo(item)?row("Videos","video","video-menu"):"")+row("Video recap","play","movie")+
+    (personal?row("Share summary card","share","summary-card"):"")+row("Export GPX","download","export")+recapCard(item.start);
+  const holidays=personal?readLocal(tripKey,[]).map((t,i)=>t.ids.includes(item.id)?
+    row(Terrain.escape(t.name),"sessions","holiday-return",'data-id="'+i+'"'):"").join(""):"";
+  return '<article class="day-view"><header class="topbar">'+button("","icon-button","back","tab-sessions",'aria-label="Back to sessions"')+
+    '<div><small>'+formatDate(item.start)+' · '+RouteReview.clock(item.start)+'</small><h1>'+(item.sample?"Sample session":titleFor(item))+'</h1></div></header>'+
+    '<div class="day-summary">'+main+(trace?profile(item):"")+'</div>'+
+    '<div class="day-actions">'+button("View route","primary","map","route")+button("Runs & lifts","secondary","ski","review-trips",trace?"":"disabled")+'</div>'+
+    '<div class="day-menu">'+section("metrics","Detailed stats & GPS","stats",details)+section("analysis","Run analysis","ski",analysis)+
+    section("tools","Edit session","settings",edits)+section("media","Media & sharing","share",media)+holidays+'</div></article>';
 }
 function statsPage() {
   const saved = history.filter(item => !item.sample);
@@ -707,7 +754,7 @@ function sessionBack(){
  if(fold)setDisclosure(fold,true);
  dialog.scrollTop=offset;
  }
- }else navigate("sessions")
+ }else {navigate("sessions");screen.scrollTo(0,sessionListOffset)}
 }
 window.ridgeBack=()=>{
  if(dialog.open){
@@ -961,6 +1008,7 @@ document.addEventListener("click", event => {
       render();
       break;
     case "session":
+      sessionListOffset=screen.scrollTop;
       selected = openSession(history.find(item => item.id === control.dataset.id));
       render();
       screen.scrollTo(0, 0);

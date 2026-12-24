@@ -24,7 +24,7 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
  await page.goto("http://127.0.0.1:3132/");
  const tap=s=>page.locator(s).first().click(),action=s=>tap('[data-action="'+s+'"]');
  const file=(offset,name="trip.gpx")=>({name,mimeType:"application/gpx+xml",buffer:Buffer.from('<gpx><trk><trkseg>'+Array.from({length:100},(_,i)=>'<trkpt lat="'+(45+i*.00005)+'" lon="8"><time>'+new Date(1700000000000+1000*(offset+i)).toISOString()+'</time><ele>'+(2000-i)+'</ele></trkpt>').join("")+'</trkseg></trk></gpx>')});
- const pick=async files=>{await action("personal");await page.setInputFiles('input[type=file]',files)};
+ const pick=async files=>{if(await page.locator("[data-id=tools][aria-expanded=false]").count())await tap("[data-id=tools]");await action("personal");await page.setInputFiles('input[type=file]',files)};
  page.on("dialog",d=>d.accept());
  await action("tab-sessions");await pick([file(0),file(0,"repeat.gpx")]);await tap("#queue .primary");
  await page.getByText(/Duplicate skipped/).waitFor();await tap("#queue .primary");
@@ -34,10 +34,10 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
  await action("undo-import");assert.equal(await count(),100);
  await page.reload();await action("tab-sessions");await action("session");
  assert.equal(await count(),100);
- await action("verify-lifts");await action("close");
+ await tap("[data-id=tools]");await action("verify-lifts");await action("close");
  await tap("[data-id=metrics]");await action("review-charts");
  await tap('dialog [data-ms="10000"]');assert.match(await page.locator("[data-chart-time]").innerText(),/00:00:10/);await action("close");
- await tap("[data-id=tools]");
+ await tap("[data-id=analysis]");
  for(const a of ["day-timeline","repeat-runs","edit-section","trim-open"]){
    await action(a);await page.waitForSelector("dialog[open]");
    if(a==="trim-open"){

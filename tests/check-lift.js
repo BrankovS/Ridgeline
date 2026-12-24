@@ -31,6 +31,7 @@ const { chromium } = require("playwright");
     page.on("pageerror",console.log);
     await nav("Sessions").click();
     await page.locator('[data-action="session"]').first().click();
+    await page.locator("[data-id=tools]").click();
     await button("Check lifts").click();
     await page.waitForSelector("#rides button");
     page.on("dialog",d=>d.accept());
