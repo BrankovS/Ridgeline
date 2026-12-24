@@ -88,7 +88,7 @@ function elevationEvent(event) {
     if (retry) { retry.disabled = false; retry.textContent = "Try again"; }
   } else {
     const id = event.split(":")[1];
-    mapCache.delete(id);
+    invalidateTerrain(id);
     if (dialog.open && panel?.dataset.area === id && mapArea === id) exploreAction(panel.dataset.terrain);
     else notify("Elevation data saved.");
   }

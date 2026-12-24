@@ -17,3 +17,9 @@ assert.equal(drawn.reduce((sum, path) => sum + segments(path), 0), points.length
 assert.deepEqual(paths(build(points)).map(segments), [9999, 9999]);
 assert.equal(points[127].split, true);
 console.log("All 9999 route segments connected on single and comparison maps.");
+const saved = colors => viewport.create(null, points, "saved", false, [], colors, false, null, null, true);
+assert.deepEqual(paths(saved(true)), drawn);
+assert.deepEqual(paths(saved(true)), drawn);
+assert.deepEqual(paths(saved(false)), paths(viewport.create(null,points,"uncached",false,[],false,false)));
+assert.deepEqual(paths(saved(true)), drawn);
+console.log("Reused geometry and speed colour changes match uncached paths.");

@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         applyMapFullscreen(false);
+        mapReader.shutdownNow();
         unregisterReceiver(receiver);
         if (web != null) {
             web.removeJavascriptInterface("Ridgeline");
@@ -499,7 +500,33 @@ public class MainActivity extends Activity {
         return text.append("</trkseg></trk></gpx>").toString();
     }
 
+    private final java.util.concurrent.ExecutorService mapReader =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private final class Bridge {
+        // Keep large JSON strings out of evaluateJavascript and off the UI thread.
+        private final java.util.concurrent.ConcurrentMap<Integer, String> readyMaps =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @JavascriptInterface public void readMapData(int token, String kind, String id) {
+            mapReader.execute(() -> {
+                String result = "";
+                try {
+                    if ("catalog".equals(kind)) result = mapCatalog();
+                    else if ("session".equals(kind)) result = session(id);
+                    else if ("terrain".equals(kind)) result = mapPack(id);
+                } catch (RuntimeException ignored) {
+                    // Resolve failed reads too, so the page can leave the loading state.
+                }
+                readyMaps.put(token, result == null ? "" : result);
+                runOnUiThread(() -> sendToPage("map-ready:" + token));
+            });
+        }
+
+        @JavascriptInterface public String takeMapData(int token) {
+            return readyMaps.remove(token);
+        }
+
         @JavascriptInterface public boolean openStats() { return getIntent().getBooleanExtra("showStats", false); }
 
         @JavascriptInterface public boolean deleteSession(String id) {

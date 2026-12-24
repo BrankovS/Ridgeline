@@ -38,6 +38,8 @@ function replayBounds() {
 function fineSeek(){
  return '<div class="review-links">'+[-10000,-1000,1000,10000].map(ms=>button((ms>0?"+":"")+ms/1000+" s","secondary","","nudge",'data-ms="'+ms+'"')).join("")+'</div>';
 }
+const replayClock = new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+const replayStamp = new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",timeZoneName:"short"});
 function routeReplayControls(item) {
   prepareReplay(item);
   const [first, last] = replayBounds();
@@ -49,12 +51,13 @@ function routeReplayControls(item) {
     '</select></label>' + button("Charts", "secondary", "stats", "review-charts") +
     button("Runs", "secondary", "ski", "review-trips") + '</div>';
   return '<section class="replay-panel" aria-label="Route replay"><div class="replay-heading"><div><h2>' +
-    (replay.scope ? tripName(replay.scope) : "Session replay") + '</h2><p data-replay-clock></p></div>' +
+    (replay.scope ? tripName(replay.scope) : "Session replay") + '</h2></div><span data-replay-clock></span>' +
     (replay.scope ? button("Full route", "secondary", "", "replay-full") : "") + '</div>' +
-    controls + '<label class="replay-scrub"><span class="sr-only">Route position</span><input id="replay-seek" aria-label="Route position" type="range" min="0" max="' +
-    (last.t - first.t) + '" step="any"></label>'+fineSeek()+'<dl class="replay-readings"><div><dt>Duration</dt><dd data-replay-duration></dd></div>' +
+    '<label class="replay-scrub"><span class="sr-only">Route position</span><input id="replay-seek" aria-label="Route position" type="range" min="0" max="' +
+    (last.t - first.t) + '" step="any"></label><dl class="replay-readings"><div><dt>Duration</dt><dd data-replay-duration></dd></div>' +
     '<div><dt>Distance</dt><dd data-replay-distance></dd></div><div><dt>Altitude</dt><dd data-replay-alt></dd></div>' +
-    '<div><dt>Speed</dt><dd data-replay-speed></dd></div></dl></section>';
+    '<div><dt>Speed</dt><dd data-replay-speed></dd></div></dl>'+controls+
+    '<details class="fine-position"><summary>Replay details</summary><p data-replay-stamp></p>'+fineSeek()+'</details></section>';
 }
 
 function setPlaybackButton() {
@@ -75,11 +78,13 @@ function updateReplay() {
       const fieldNode = screen.querySelector('[data-replay-' + field + ']');
       if (fieldNode) fieldNode.textContent = text;
     };
-    read("clock", (point.gap?"GPS gap · ":"")+localMoment(replay.time) + " · Elapsed " + timeLabel((replay.time-first.t)/1000)+" · " + RouteReview.clock(first.t) + "–" + RouteReview.clock(last.t));
-    read("duration", timeLabel((replay.time - first.t) / 1000) + " / " + timeLabel((last.t - first.t) / 1000));
-    const covered = value(point.d - first.d, "distance");
-    const distance = value(last.d - first.d, "distance");
-    read("distance", covered + " / " + distance + " " + unit("distance"));
+    read("clock", (point.gap?"GPS gap · ":"")+replayClock.format(replay.time));
+    read("duration", timeLabel((replay.time - first.t) / 1000));
+    read("distance", measured(point.d-first.d,"distance"));
+    if (screen.querySelector(".fine-position[open]")) {
+      read("stamp", replayStamp.format(replay.time)+" · "+RouteReview.clock(first.t)+"–"+RouteReview.clock(last.t)+
+        " · "+timeLabel((last.t-first.t)/1000)+" · "+measured(last.d-first.d,"distance"));
+    }
     read("alt", measured(point.alt, "height"));
     read("speed", measured(point.speed, "speed"));
     const slider = screen.querySelector("#replay-seek");
@@ -423,3 +428,7 @@ document.addEventListener("visibilitychange", () => {
     setPlaybackButton();
   }
 });
+
+document.addEventListener("toggle", event => {
+  if (event.target.matches?.(".fine-position[open]")) updateReplay();
+}, true);

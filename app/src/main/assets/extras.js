@@ -217,7 +217,7 @@ function extraAction(action, item, control) {
         const index = previewPacks.findIndex(entry => entry.id === id);
         if (index >= 0) previewPacks.splice(index, 1);
       }
-      mapCache.delete(id);
+      invalidateTerrain(id);
       mapCatalog = loadMapCatalog();
       dialog.close();
       selectMap(mapArea === id ? "faschina" : mapArea);

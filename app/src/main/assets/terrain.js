@@ -199,15 +199,21 @@ const Terrain = (() => {
       this.ratio = defaultRatio;
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.pointers = new Map();
+      this.savedGeometry = new WeakMap();
     }
 
     get dragging() { return this.pointers.size > 0; }
 
-    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null, ski = null) {
+    create(pack, points, key, imperial, markers, speedColors, interactiveMarkers, comparison = null, ski = null, saved = false) {
       this.ski = ski;
-      const usable = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
-      const projectionForMap = projection(pack, usable);
-      const allPositions = usable.map(projectionForMap.locate);
+      // Only finalized, immutable replay arrays can reuse the projected SVG.
+      // Live tracks and comparison routes always use the current coordinates.
+      const cacheable = saved && !comparison && !ski;
+      const previous = cacheable ? this.savedGeometry.get(points) : null;
+      const cached = previous && previous.pack === pack ? previous : null;
+      const usable = cached?.usable ?? points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+      const projectionForMap = cached?.projectionForMap ?? projection(pack, usable);
+      const allPositions = cached?.allPositions ?? usable.map(projectionForMap.locate);
       const fitPositions = comparison ? allPositions.concat(comparison
         .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon)).map(projectionForMap.locate)) : allPositions;
       const within = pack ? fitPositions.filter(([x, y]) => x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) : fitPositions;
@@ -242,7 +248,9 @@ const Terrain = (() => {
         ? "North-up GPS route with marked start and end" : pack ? "North-up ski terrain map" : "Empty route map";
       const shape = comparison
         ? comparisonCourse(usable, this.project.locate, "own") + comparisonCourse(comparison, this.project.locate, "guest")
+        : cached && cached.speedColors === speedColors ? cached.shape
         : within.length ? course(usable, allPositions, types, speedColors) : "";
+      if (cacheable) this.savedGeometry.set(points, {pack, usable, projectionForMap, allPositions, speedColors, shape});
       const note = pack && usable.length && !within.length
         ? '<div class="map-notice">Route is outside this map. Use Track or import its area.</div>'
         : !pack && !usable.length ? '<div class="map-notice">Record a session to see your route.</div>' : "";

@@ -98,7 +98,7 @@ let selected = null;
 let mapSource = null;
 const viewport = new Terrain.Viewport();
 const mapCache = new Map();
-const pendingMaps = new Set();
+const pendingMaps = new Map();
 const previewPacks = [];
 let mapCatalog;
 let mapArea = readLocal("ridgeline-map-area", "faschina");
@@ -356,33 +356,78 @@ function openSession(entry) {
   const item = JSON.parse(android.session(entry.id));
   return { ...blank, ...entry, ...item };
 }
+// Retain only the latest saved day. A history refresh replaces the entry
+// objects, invalidating both the prepared route and any outstanding read.
+const mapReads = new Map();
+let readToken = 0, latestDay = null;
+function readMapData(kind, id) {
+  return new Promise(resolve => {
+    const token = ++readToken;
+    mapReads.set(token, resolve);
+    android.readMapData(token, kind, id);
+  });
+}
+function prepareLatestDay(entry) {
+  if (latestDay?.entry === entry) return latestDay;
+  const request = latestDay = {entry, item:null};
+  readMapData("session", entry.id).then(raw => {
+    if (latestDay !== request) return;
+    try {
+      const session = JSON.parse(raw);
+      if (!Array.isArray(session.path)) throw new Error("Missing session");
+      request.item = {...blank,...entry,...session};
+      RouteReview.route(request.item);
+    } catch (_) {
+      request.item = blank;
+    }
+    if (tab === "map" && !mapSource && active.status === "idle" && !demo) render();
+  });
+  return request;
+}
 function shownRoute() {
   const item = data();
   if (mapSource) return mapSource;
   if (item.path.length || active.status !== "idle") return item;
-  mapSource = openSession(history.find(entry => !entry.sample)) || null;
+  const entry = history.find(entry => !entry.sample);
+  mapSource = entry && android?.readMapData ? prepareLatestDay(entry).item : openSession(entry) || null;
   return mapSource || blank;
 }
+const builtIn = [{ id: "faschina", name: "Fontanella–Faschina" }];
+function warmCatalog() {
+  readMapData("catalog","").then(raw => {
+    if (mapCatalog) return;
+    try { mapCatalog = builtIn.concat(JSON.parse(raw)); }
+    catch (_) { mapCatalog = builtIn; }
+    if (tab === "map") render();
+  });
+}
 function loadMapCatalog() {
-  const builtIn = [{ id: "faschina", name: "Fontanella–Faschina" }];
   if (!android?.mapCatalog) return builtIn.concat(previewPacks);
   try { return builtIn.concat(JSON.parse(android.mapCatalog())); }
   catch (_) { return builtIn; }
 }
+function invalidateTerrain(id) {
+  pendingMaps.delete(id);
+  mapCache.delete(id);
+}
 function loadTerrain(id) {
   if (mapCache.has(id) || pendingMaps.has(id)) return;
-  pendingMaps.add(id);
-  const source = Promise.resolve().then(() => android?.mapPack
+
+  const source = android?.readMapData ? readMapData("terrain",id).then(JSON.parse)
+    : Promise.resolve().then(() => android?.mapPack
     ? JSON.parse(android.mapPack(id))
     : fetch("maps/faschina.json").then(response => {
       if (!response.ok) throw new Error("Offline map unavailable");
       return response.json();
     }));
-  source.then(pack => mapCache.set(id, Terrain.validate(pack)))
-    .catch(() => mapCache.set(id, null))
-    .finally(() => {
+  pendingMaps.set(id, source);
+  source.then(pack => pendingMaps.get(id) === source ? Terrain.validate(pack) : null)
+    .catch(() => null)
+    .then(pack => {
+      if (pendingMaps.get(id) !== source) return;
+      mapCache.set(id, pack);
       pendingMaps.delete(id);
-      if ((tab === "map" && id === mapArea) || tab === "compare") render();
+      if ((tab === "map" && id === mapArea && mapLayer !== "plan" && mapLayer !== "track") || tab === "compare") render();
     });
 }
 function selectMap(id) {
@@ -427,7 +472,7 @@ function mapJobStatus() {
   if (tab === "map" && mapLayer === "plan" && JSON.stringify(previous.poster) !== JSON.stringify(mapJobsState.poster)) render();
   const names = mapJobsState.names;
   if (names?.id && JSON.stringify(names) !== JSON.stringify(previous.names)) {
-    if (names.state === "done") mapCache.delete(names.id);
+    if (names.state === "done") invalidateTerrain(names.id);
     if (tab === "map" && mapArea === names.id && mapLayer !== "plan") {
       render();
       if (previous.names?.state === "working") notify(names.message);
@@ -444,7 +489,7 @@ function mapJobStatus() {
     if (dialog.querySelector("#map-search") && dialog.open) dialog.close();
     notify(job.message);
   } else if (job?.state === "done" && previous.download?.state === "working" && previous.download.id === job.id) {
-    mapCache.delete(job.id);
+    invalidateTerrain(job.id);
     if (tab === "map" && mapArea === job.id && mapLayer !== "plan") render();
     notify(job.message);
   }
@@ -570,14 +615,20 @@ function openSkiDirectory() {
 function mapPage() {
   const item = shownRoute();
   prepareReplay(item);
+  if (!mapCatalog && android?.readMapData) {
+    return '<div class="map-stage atlas"><div class="atlas-wait" role="status">'+
+      (routeReturn ? button("Back to session","secondary","back","route-back") : "")+
+      'Opening offline maps…</div></div>';
+  }
   const catalog = mapCatalog || (mapCatalog = loadMapCatalog());
   if (!catalog.some(area => area.id === mapArea)) mapArea = "faschina";
-  const bounds = mapCache.get(mapArea)?.bounds || catalog.find(area => area.id === mapArea)?.bounds;
+  let bounds = mapCache.get(mapArea)?.bounds || catalog.find(area => area.id === mapArea)?.bounds;
   if (mapLayer === "auto" && bounds && !coversRoute({ bounds }, item.path)) {
     const match = catalog.find(area => area.bounds && coversRoute(area, item.path));
-    if (match) mapArea = match.id;
+    if (match) { mapArea = match.id; bounds = match.bounds; }
   }
-  if (mapLayer !== "plan") loadTerrain(mapArea);
+  const outside = mapLayer === "auto" && item.path.length && bounds && !coversRoute({bounds},item.path);
+  if (!outside && mapLayer !== "plan" && mapLayer !== "track") loadTerrain(mapArea);
   const { points, covered, terrainLayer, visiblePack, key } = mapScene(item);
   const plan = mapLayer === "plan";
   const browsing = mapLayer === "pistes";
@@ -593,18 +644,17 @@ function mapPage() {
   const options = catalog.map(entry => '<option value="' + Terrain.escape(entry.id) + '"' +
     (entry.id === mapArea ? ' selected' : '') + '>' + Terrain.escape(entry.name) + '</option>').join("");
   const loading = pendingMaps.has(mapArea);
-  const copy = visiblePack ? visiblePack.name + (item.sample && !browsing ? " · sample route" : "") : loading ? "Loading offline terrain…" : covered || !points.length
-    ? "Offline GPS route · north up" : "GPS route · outside the installed terrain";
-  const terrainPill = button("Terrain", "map-tab", "mountain", "map-terrain", 'aria-pressed="' + Boolean(terrainLayer && mapLayer !== "pistes") + '"');
+  const waiting = item === blank && latestDay && !latestDay.item && !browsing && !plan;
+  const terrainSelected = terrainLayer || (mapLayer === "auto" && loading && !outside);
+  const terrainPill = button("Terrain", "map-tab", "mountain", "map-terrain", 'aria-pressed="' + Boolean(terrainSelected && !browsing) + '"');
   const pistePill = button("Tracks", "map-tab", "ski", "map-pistes", 'aria-pressed="' + (mapLayer === "pistes") + '"');
   const planPill = button("Plan", "map-tab", "mountain", "map-plan", 'aria-pressed="' + plan + '"');
-  const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + (!plan && !terrainLayer) + '"');
-  const heading = '<header class="terrain-heading">' + (routeReturn ? button('', 'icon-button route-back', 'back', 'route-back', 'aria-label="Back to session"') : '') + '<div><h1 class="page-title">' + (plan ? "Piste plan" : browsing ? "Ski tracks" : visiblePack ? "Terrain map" : "Route map") +
-    '</h1><p class="page-copy">' + Terrain.escape(plan ? area.name : copy) + '</p></div>' +
-    button("Tools", "secondary explore-open", "settings", "explore") + '</header>' +
-    '<div class="map-area resort-picker"><label for="offline-area">Resort</label><select id="offline-area">' + options +
-    '</select>' + button("", "icon-button", "download", "map-download-open", 'aria-label="Add resort"') + '</div>' +
-    disclosure("offline", "Offline maps & GPX", "download",
+  const trackPill = button("GPS route", "map-tab", "map", "map-track", 'aria-pressed="' + (!plan && !terrainSelected) + '"');
+  const header = '<header class="atlas-head">' +
+    (routeReturn ? button("", "icon-button route-back", "back", "route-back", 'aria-label="Back to session"') : "") +
+    '<label>'+icon("mountain")+'<select aria-label="Resort" id="offline-area">'+options+'</select></label>'+
+    button("Tools","secondary","settings","explore")+'</header>';
+  const offline = disclosure("offline", "Offline maps & GPX", "download",
     '<div class="map-footer">' + button("Download map", "secondary map-import", "download", "map-download-open") +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
@@ -612,21 +662,35 @@ function mapPage() {
       "Refreshing names…" : "Refresh place names", "secondary", "", "map-names",
       mapJobsState.names?.state === "working" ? "disabled" : "") : "") +
     (mapArea !== "faschina" ? button("Delete offline map", "danger", "", "map-delete") : "") +
-    '</div>') +
-    '<div class="map-stage"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' + terrainPill + pistePill + planPill + trackPill +
-    '</div>' + (plan ? '' : hasRoute ? mapLabelPicker() : '<span class="offline-tag"><i></i>OFFLINE</span>') + '</div>';
-  if (plan) return heading + trailPlan(area);
+    '</div>');
+  const heading = header + '<div class="map-stage atlas"><div class="map-toolbar"><div class="map-switch" aria-label="Map layer">' +
+    terrainPill + pistePill + planPill + trackPill + '</div></div>';
+  if (plan) return heading + trailPlan(area) + offline;
+  if (waiting || (loading && mapLayer !== "track" && (browsing || !points.length || mapLayer === "terrain" ||
+      (mapLayer === "auto" && (!bounds || coversRoute({bounds},points)))))) {
+    return heading + '<div class="atlas-wait" role="status">'+icon("mountain")+
+      (waiting ? "Preparing route…" : "Loading terrain…")+
+      (mapFullscreen ? button("Exit fullscreen","secondary","collapse","map-fullscreen") : "")+
+      '</div></div>'+offline;
+  }
+  const routeOptions = hasRoute ? disclosure("legend","Labels & route colours","speed",
+    '<div class="atlas-labels">Route labels'+mapLabelPicker()+'</div>'+mapRouteLegend(visiblePack)) : "";
+  const videos = browsing ? "" : videoMapControls(item);
+  const notice = latestDay?.item === blank && item === blank ? "Could not read the latest session." :
+    !browsing && item.sample ? "Sample route" :
+    !browsing && !visiblePack && !covered && points.length && mapLayer === "auto" ? "GPS route outside installed terrain" : "";
   return heading + '<div class="' + (mapLayer === "pistes"  ? "piste-view" : "") + '">' +
     viewport.create(visiblePack, browsing ? [] : points, browsing ? key + ":ski" : key, settings.imperial,
       browsing ? [] : replayMarkers(item, points), mapSpeedColors, !videoSync, null,
-      network ? { network, chosen: chosenSkiTrack } : null) + '</div>' +
-    '<div class="map-bottom">' + (browsing ? directory : routeReplayControls(item)) +
-    (hasRoute ? disclosure("legend", "Route colours & legend", "speed", mapRouteLegend(visiblePack)) : "") +
-    (browsing ? "" : videoMapControls(item)) +
+      network ? { network, chosen: chosenSkiTrack } : null, item.status === "finished" && !browsing) + '</div>' +
+    '<div class="map-bottom">' + (notice ? '<small class="atlas-note">'+notice+'</small>' : "") + (browsing ? directory : routeReplayControls(item)) +
+    (videos && videoSync ? videos : "") + routeOptions +
     (visiblePack ? '<div class="map-credit">' + button("© OpenStreetMap contributors", "", "", "map-osm-credit") +
       '<span>·</span>' + button("Mapzen Terrain Tiles", "", "", "map-terrain-credit") +
       (visiblePack.geoNames ? '<span>· GeoNames CC BY 4.0</span>' : "") + '</div>'  : "") +
-    '</div></div><div class="map-job-status" data-map-progress role="status">' +
+    '</div></div><div class="day-menu atlas-options">'+offline+
+    (videos && !videoSync ? disclosure("map-videos","Session videos","video",videos) : "")+
+    '</div><div class="map-job-status" data-map-progress role="status">' +
     (mapJobsState.download?.state === "working" ? Terrain.escape(mapJobsState.download.message) : "") + '</div>' +
     (visiblePack?.mappedFeatures === false && !(mapJobsState.download?.id === mapArea && mapJobsState.download.state === "working") ? '<p class="map-job-status">Terrain available offline. Pistes and lifts were unavailable during this download.</p>' : "") +
     (browsing && visiblePack && !network.items.length && visiblePack.mappedFeatures !== false
@@ -706,6 +770,7 @@ function render() {
   const action = screen.contains(focused) ? focused.dataset.action : null;
   const id = action ? focused.dataset.id : null;
   if (tab !== "map" && tab !== "compare") setMapFullscreen(false);
+  const precisionOpen = identity === "map" && screen.querySelector(".fine-position[open]");
   const expanded = identity === tab ? [...screen.querySelectorAll('.fold-toggle[aria-expanded="true"]')].map(el => el.dataset.id) : [];
   planObserver?.disconnect();
   viewport.detach();
@@ -717,11 +782,12 @@ function render() {
     if (mapLayer === "plan") {
       bindPlan();
       updateFullscreenButton();
-    } else {
-    viewport.bind(screen.querySelector(".map-viewport"), mapLayer === "pistes" ? null : routeMapPick, pickSkiTrack);
-    updateFullscreenButton();
-    updateReplay();
-    setPlaybackButton();
+    } else if (screen.querySelector(".map-viewport")) {
+      viewport.bind(screen.querySelector(".map-viewport"), mapLayer === "pistes" ? null : routeMapPick, pickSkiTrack);
+      updateFullscreenButton();
+      if (precisionOpen) screen.querySelector(".fine-position")?.setAttribute("open","");
+      updateReplay();
+      setPlaybackButton();
     }
   } else if (tab === "compare") {
     const map = screen.querySelector(".map-viewport");
@@ -863,9 +929,23 @@ function refreshNative() {
 }
 function loadHistory() {
   if (android) history = JSON.parse(android.history());
+  latestDay = null;
+  const entry = history.find(h => !h.sample);
+  if (entry && android?.readMapData) {
+    setTimeout(() => {
+      if (history.includes(entry) && active.status === "idle" && !demo) prepareLatestDay(entry);
+    }, 500);
+  }
   nextWeather();
 }
 window.onRidgelineEvent = event => {
+  if (event.startsWith("map-ready:")) {
+    const token = Number(event.slice(10));
+    const raw = android.takeMapData(token);
+    mapReads.get(token)?.(raw);
+    mapReads.delete(token);
+    return;
+  }
   if(event.startsWith("weather-")) return weatherEvent(event);
   if (event.startsWith("movie-")) return notify(event === "movie-saved" ? "Video recap saved" : event === "movie-cancel" ? "Save cancelled" : "Could not save video recap");
   if (elevationEvent(event)) return;
@@ -1149,6 +1229,7 @@ document.addEventListener("click", event => {
 });
 if (android) {
   saveSettings();
+  if (android.readMapData) warmCatalog();
   loadHistory();
   refreshNative();
   setInterval(refreshNative, 1000);

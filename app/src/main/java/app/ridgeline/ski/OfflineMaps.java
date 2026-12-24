@@ -38,6 +38,29 @@ final class OfflineMaps {
         return new String(new AtomicFile(new File(directory, id + ".json")).readFully(), StandardCharsets.UTF_8);
     }
 
+    // Only the picker metadata belongs in this cache. The pack remains authoritative.
+    private android.content.SharedPreferences index() {
+        return context.getSharedPreferences("terrain-index", Context.MODE_PRIVATE);
+    }
+
+    private synchronized JSONObject describe(String id, File entry) throws JSONException, IOException {
+        String stamp = entry.lastModified() + ":" + entry.length();
+        String cached = index().getString(id, null);
+        if (cached != null) {
+            try {
+                JSONObject row = new JSONObject(cached);
+                if (stamp.equals(row.optString("stamp")) && id.equals(row.optString("id"))
+                        && row.has("name") && row.has("bounds")) return row;
+            } catch (JSONException ignored) { /* Rebuild from the offline pack. */ }
+        }
+        JSONObject map = new JSONObject(pack(id));
+        JSONObject row = new JSONObject().put("id", id).put("name", map.getString("name"))
+                .put("bounds", map.getJSONArray("bounds")).put("website", map.optString("website"))
+                .put("paperId", map.optString("paperId")).put("stamp", stamp);
+        index().edit().putString(id, row.toString()).apply();
+        return row;
+    }
+
     JSONArray list() {
         JSONArray catalog = new JSONArray();
         File[] entries = directory.listFiles((dir, name) -> name.matches("[0-9a-f-]{36}\\.json"));
@@ -45,10 +68,7 @@ final class OfflineMaps {
         for (File entry : entries) {
             String id = entry.getName().substring(0, 36);
             try {
-                JSONObject map = new JSONObject(pack(id));
-                catalog.put(new JSONObject().put("id", id).put("name", map.getString("name"))
-                    .put("bounds", map.getJSONArray("bounds")).put("website", map.optString("website"))
-                    .put("paperId", map.optString("paperId")));
+                catalog.put(describe(id, entry));
             } catch (IOException | JSONException error) {
                 android.util.Log.w("Ridgeline", "Unable to list offline map", error);
             }
@@ -62,6 +82,7 @@ final class OfflineMaps {
         if (!entry.getBaseFile().isFile()) return false;
         entry.delete();
         if (entry.getBaseFile().exists()) return false;
+        index().edit().remove(id).apply();
         posters.delete(id);
         return true;
     }
@@ -109,6 +130,7 @@ final class OfflineMaps {
         try {
             output.write(bytes);
             target.finishWrite(output);
+            index().edit().remove(id).apply();
         } catch (IOException error) {
             target.failWrite(output);
             throw error;
