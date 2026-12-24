@@ -1154,3 +1154,47 @@ body:not(.map-fullscreen) .atlas.map-stage .map-viewport {height:clamp(314px,48d
 .best-list .record-entry b {font-variant-numeric:tabular-nums;white-space:nowrap;font-size:min(4vw,calc(15px * var(--scale)))}
 .best-list .record-entry small {font-weight:450;font-size:calc(11px * var(--scale))}
 .best-list p {padding:20px 4px}
+
+/* Track home and the Minimal preview in the dashboard editor */
+.track-home .topbar {margin:0;padding:14px 16px}
+.track-home .topbar h1 {font-size:min(6vw,calc(22px * var(--scale)));overflow-wrap:anywhere}
+.track-home .topbar .icon-button {width:44px;height:44px}
+.track-home .status {margin:8px 2px;gap:6px;min-height:2.7em}
+.track-home .status-line {flex:1;min-width:0;line-height:1.35}
+.track-home .status .chip {padding:4px 7px;font-size:calc(10px * var(--scale))}
+.track-home .actions {margin:0 0 14px;gap:10px}
+.track-home .actions button {min-height:52px;padding-inline:5px}
+.track-board,.track-readings {background:var(--panel);border-radius:var(--radius);font-variant-numeric:tabular-nums}
+.track-board {margin-bottom:14px}
+.track-readings {padding:16px 14px 0}
+.track-readings .grid {gap:12px 0}
+.track-readings .metric,.track-readings .mini-grid,.track-board .profile {padding:0;background:none;box-shadow:none;border-radius:0}
+.track-readings .metric {padding-left:3px}
+.track-readings .metric:nth-child(even) {padding-left:14px;border-left:1px solid var(--edge)}
+.track-readings .metric-title,.track-readings .mini-label {font-weight:500;color:var(--muted)}
+.track-readings .metric-title svg {width:15px;height:15px}
+.track-readings .reading {gap:6px;margin:2px 0 0;min-height:40px}
+.track-readings .reading strong {font-size:min(7vw,calc(29px * var(--scale)))}
+.track-readings .units {text-align:left;min-width:28px;padding:0}
+.track-readings .mini-grid {margin:12px 0 0;padding:14px 0;border-top:1px solid var(--edge)}
+.track-readings .mini strong {font-size:min(4.6vw,calc(18px * var(--scale)))}
+.track-board .profile {margin:0 14px;padding:13px 0 9px;border-top:1px solid var(--edge)}
+.track-board .deck {padding:12px;gap:8px}
+.track-board .deck section {padding:10px;border-radius:11px}
+.track-board .deck b {margin:4px 0 0}
+.track-board .deck svg {max-width:185px}
+.track-home .day-link {padding:14px 0;min-height:50px;gap:11px}
+.track-home .day-link:disabled {opacity:.5}
+.track-home .day-link>svg:first-child {width:18px;height:18px}
+.track-home .fold-body .day-link {padding-left:8px}
+.track-values {margin:8px 0 14px;font-size:calc(13px * var(--scale));font-variant-numeric:tabular-nums}
+.track-values div {display:flex;justify-content:space-between;gap:8px;padding:7px 3px}
+.track-values dt {color:var(--muted)}
+.track-values dd {font-weight:650;margin:0}
+.track-home .coordinates {gap:8px}
+@media(max-width:360px) {
+ .track-readings {padding-inline:10px}
+ .track-readings .metric:nth-child(even) {padding-left:9px}
+ .track-readings .metric-title svg {display:none}
+ .track-home .actions button {font-size:min(4vw,calc(13px * var(--scale)))}
+}

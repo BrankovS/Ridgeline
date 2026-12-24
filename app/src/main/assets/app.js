@@ -236,25 +236,37 @@ function dashboard(item, review = false, preview = false) {
   const tracked = !["idle", "example"].includes(current);
   const primary = tracked && current !== "paused" ? button("Pause tracking", "primary", "pause", "pause") : button(current === "paused" ? "Resume tracking" : "Start tracking", "primary", "play", current === "paused" ? "resume" : "start");
   const secondary = tracked ? button("Finish", "danger", "stop", "finish") : button("Sessions", "secondary", "sessions", "tab-sessions");
-  const tools = '<div class="quick">' + button("Route", "secondary", "map", "route") + button("Lifetime", "secondary", "stats", "tab-stats") +
-      button("Export GPX", "secondary", "share", "export", item.path.length ? "" : "disabled") + '</div>';
-  const minimal='<div class="grid">' +
-    readings.map(r => r.card).join("") + '</div>' +
-    '<div class="mini-grid">' + mini("Runs", "runs", runCount(item)) + mini(current === "paused" ? "Max slope" : "Slope", "slope", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") + mini("Duration", "timer", timeLabel(item.elapsed)) +
-    '</div>';
-  if(preview)return minimal;
-  return '<header class="topbar">'+scenicRidge()+'<button class="icon-button" data-action="gps" aria-label="GPS status">' + icon("gps") +
-    '</button><div><div class="kicker">Ridgeline</div><h1>' + titleFor(item) + '</h1></div><div class="emblem">' + icon("mountain") + '</div></header>' +
-    '<div class="status"><div class="status-line"><span class="dot ' + (item.sample ? "demo" : current === "ski" ? "live" : current) + '"></span>' + statuses[current] +
-    '</div><span class="chip">' + (item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause") + '</span></div>' + board(item,minimal)+'<div class="actions">' + primary + secondary + '</div>' +
-    (item.path.length > 1 ? profile(item) : "") +
-    button("Edit dashboard","secondary history-link","settings","studio")+disclosure("metrics", "Detailed stats & GPS", "stats",
-      drawDeck(item,deck(item).map((_,k)=>[k,false,k===7]))+'<div class="grid">' + readings.map(r => r.breakdown).join("") + '</div><div class="coordinates"><div><span>LAT</span>' + formatCoordinate(item.lat, false) + '</div><div><span>LON</span>' +
-      formatCoordinate(item.lon, true) + '</div></div>' +
-      (item.path.length > 1 ? '<div class="review-links dashboard-review">' +
-        button("Runs & lifts", "secondary", "ski", "review-trips") +
-        button("Session charts", "secondary", "stats", "review-charts") + '</div>' : "")) +
-    disclosure("tools", "Route & export", "share", tools);
+  const minimal = '<div class="track-readings"><div class="grid">' +
+    readings.map(r => r.card).join("") + '</div><div class="mini-grid">' +
+    mini("Runs", "", runCount(item)) +
+    mini(current === "paused" ? "Max slope" : "Slope", "", Number.isFinite(slope) ? slope + "°" : "—", "slope-info") +
+    mini("Duration", "", timeLabel(item.elapsed)) + '</div></div>';
+  if (preview) return minimal;
+
+  const link = (label, glyph, action, attrs = "") =>
+    button('<span>'+label+'</span>'+icon("chevron"), "day-link", glyph, action, attrs);
+  const tools = link("Route", "map", "route") + link("Lifetime stats", "stats", "tab-stats") +
+    link("Export GPX", "share", "export", item.path.length ? "" : "disabled");
+  const values = deck(item);
+  const details = (item.path.length > 1 ?
+    link("Runs & lifts","ski","review-trips") + link("Session charts","stats","review-charts") : "") +
+    drawDeck(item, [[7,false,true]]) +
+    '<dl class="track-values">'+values.map(([label, amount], index) => index === 7 ? "" :
+      '<div><dt>'+label+'</dt><dd>'+amount+'</dd></div>').join("")+'</dl>' +
+    '<div class="grid">'+readings.map(r => r.breakdown).join("")+'</div>' +
+    '<div class="coordinates"><div><span>LAT</span>'+formatCoordinate(item.lat,false)+'</div>' +
+    '<div><span>LON</span>'+formatCoordinate(item.lon,true)+'</div></div>';
+  const state = item.sample ? "demo" : current === "ski" ? "live" : current;
+  return '<article class="track-home"><header class="topbar">'+scenicRidge()+
+    '<div><div class="kicker">Ridgeline</div><h1>'+titleFor(item)+'</h1></div>' +
+    button("", "icon-button", "gps", "gps", 'aria-label="GPS status"')+'</header>' +
+    '<div class="status"><div class="status-line"><span class="dot '+state+'"></span>'+statuses[current] +
+    '</div><span class="chip">'+(item.sample ? "Demo data" : automatic ? "Auto lift pause" : "Manual pause")+'</span></div>' +
+    '<div class="actions">'+primary+secondary+'</div>' +
+    '<section class="track-board" aria-label="Dashboard">'+board(item,minimal)+
+    (item.path.length > 1 ? profile(item) : "")+'</section>' +
+    '<div class="day-menu">'+disclosure("metrics","Detailed stats & GPS","stats",details)+
+    disclosure("tools","Route & export","share",tools)+link("Edit dashboard","settings","studio")+'</div></article>';
 }
 function pageIntro(title, copy) {
   return '<h1 class="page-title">' + title + '</h1><p class="page-copy">' + copy + '</p>';
