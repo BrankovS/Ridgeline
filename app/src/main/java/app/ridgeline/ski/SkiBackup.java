@@ -115,6 +115,7 @@ final class SkiBackup {
         String theme = prefs.optString("theme");
         String scale = prefs.optString("scale");
         return new JSONObject().put("imperial", prefs.optBoolean("imperial")).put("auto", prefs.optBoolean("auto", true))
+            .put("smartReplay", prefs.optBoolean("smartReplay"))
             .put("light", prefs.optBoolean("light"))
             .put("animations", prefs.optBoolean("animations", true))
             .put("theme", theme.matches("glacier|twilight|ember|contrast|pine|alpenglow|polar|aurora|midnight") ? theme : "glacier")

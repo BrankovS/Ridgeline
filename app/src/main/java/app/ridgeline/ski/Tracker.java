@@ -36,6 +36,7 @@ final class Tracker {
     private double liftBase = Double.NaN, liftTop = Double.NaN;
     private long liftStart;
     private boolean liftConfirmed;
+    java.util.function.BiPredicate<Fix,Fix> mappedLift = (a,b) -> false;
     private final ArrayDeque<Leg> ascent = new ArrayDeque<>();
     private double lastSkiSpeed = Double.NaN;
     private int runs;
@@ -492,7 +493,11 @@ final class Tracker {
             end = sample.from;
             double seconds = (leg.to.tick - end.tick) / 1000.0;
             double gain = leg.to.alt - end.alt;
-            if (blocks < 3 || count < 9 || seconds < 32 || length < 75 || gain < 12) continue;
+            if (blocks < 3 || count < 9 || seconds < 30 || length < 55 || gain < 8) continue;
+            // Accept smaller gains only along a mapped cable. Keep the same
+            // speed stability, straightness and sustained climb checks below.
+            if ((seconds < 32 || length < 75 || gain < 12) &&
+                !mappedLift.test(end, leg.to)) continue;
             if (distance(end, leg.to) < .95 * length || gain < .045 * length ||
                 length / seconds < 1.5) return;
             if (duration >= seconds * .7) {

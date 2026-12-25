@@ -1248,3 +1248,10 @@ body:not(.map-fullscreen) .atlas.map-stage .map-viewport {height:clamp(314px,48d
 .tour h2 {outline:none;letter-spacing:-.03em}
 .tour p {font-size:calc(14px * var(--scale));line-height:1.55;margin-bottom:20px}
 .tour footer button {min-height:48px}
+.smart-choice {display:flex;align-items:center;text-align:left;gap:10px;padding:12px 0;color:var(--text);font-weight:650}
+.smart-choice small,.offline-row small {display:block;line-height:1.55;color:var(--muted);font-weight:450;margin-top:3px;font-size:calc(12px * var(--scale))}
+.offline-row {padding:14px 0;border-top:1px solid var(--edge)}
+.offline-row h3 {margin:0 0 5px}
+.offline-row p {margin:9px 0 0;color:var(--ice)}
+.offline-row>div {display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.offline-row figure {margin:10px 0;color:var(--muted);font-size:13px}.offline-row figure svg {width:100%;border-radius:12px;margin-bottom:6px;background:#edf0d9}

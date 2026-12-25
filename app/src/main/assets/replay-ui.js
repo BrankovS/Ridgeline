@@ -25,6 +25,7 @@ function prepareReplay(item) {
     replay.scope = null;
     replay.time = null;
   }
+  replay.intervals = null;
   replay.item = item;
   replay.route = RouteReview.route(item);
   if (!Number.isFinite(replay.time)) replay.time = replay.route.points[0]?.t;
@@ -57,7 +58,7 @@ function routeReplayControls(item) {
     (last.t - first.t) + '" step="any"></label><dl class="replay-readings"><div><dt>Duration</dt><dd data-replay-duration></dd></div>' +
     '<div><dt>Distance</dt><dd data-replay-distance></dd></div><div><dt>Altitude</dt><dd data-replay-alt></dd></div>' +
     '<div><dt>Speed</dt><dd data-replay-speed></dd></div></dl>'+controls+
-    '<details class="fine-position"><summary>Replay details</summary><p data-replay-stamp></p>'+fineSeek()+'</details></section>';
+    '<details class="fine-position"><summary>Replay details</summary><label class="smart-choice"><input type="checkbox" id="smart-replay" '+(settings.smartReplay?"checked":"")+'><span>Smart replay<small>Skip stops of 30 seconds or more. Play lifts at 4× the selected speed.</small></span></label><p data-replay-stamp></p>'+fineSeek()+'</details></section>';
 }
 
 function setPlaybackButton() {
@@ -131,7 +132,10 @@ function togglePlayback() {
   let previous = performance.now();
   function step(now) {
     if (tab !== "map" || !replay.playing) return;
-    replay.time = Math.min(last.t, replay.time + Math.min(now - previous, 80) * replay.rate);
+    const budget = Math.max(0,Math.min(now-previous,80))*replay.rate;
+    replay.time = Math.min(last.t, settings.smartReplay ?
+      advanceSmart(replay.time,budget,replay.intervals ??= smartIntervals(replay.route.points)) :
+      replay.time+budget);
     previous = now;
     updateReplay();
     if (replay.time >= last.t) {

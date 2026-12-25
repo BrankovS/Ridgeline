@@ -67,6 +67,21 @@ public final class TrackingService extends Service implements LocationListener, 
             new NotificationChannel(CHANNEL, "Ski recording", NotificationManager.IMPORTANCE_LOW));
     }
 
+    private void loadLiftLines(Tracker target) {
+        var maps = new OfflineMaps(this);
+        new Thread(() -> {
+            LiftLines lines = new LiftLines();
+            var areas = maps.list();
+            for (int i=-1; i<areas.length(); i++) {
+                try {
+                    String id = i<0 ? "faschina" : areas.getJSONObject(i).getString("id");
+                    lines.add(new org.json.JSONObject(maps.pack(id)));
+                } catch (Exception ignored) { /* GPS detection still works without this area. */ }
+            }
+            handler.post(() -> { if (tracker == target) target.mappedLift = lines::follows; });
+        }, "Offline lift lines").start();
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? "restore" : intent.getAction();
         if (action == null) action = "restore";
@@ -87,6 +102,7 @@ public final class TrackingService extends Service implements LocationListener, 
                 }
                 if (Build.VERSION.SDK_INT >= 29) startForeground(NOTICE, notification("waiting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
                 else startForeground(NOTICE, notification("waiting"));
+                loadLiftLines(tracker);
                 if (!tracker.isPaused()) subscribe();
                 update(tick);
                 checkpoint(tick);

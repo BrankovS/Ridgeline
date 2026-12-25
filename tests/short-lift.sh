@@ -6,6 +6,6 @@ json=${1:?Pass the path to the org.json jar}
 src=app/src/main/java/app/ridgeline/ski
 classes=build/short-lift
 mkdir -p "$classes"
-javac -cp "$json" -d "$classes" "$src"/{Tracker,DownhillGrade}.java tests/ShortLiftCheck.java
+javac -cp "$json" -d "$classes" "$src"/{Tracker,DownhillGrade,LiftLines}.java tests/ShortLiftCheck.java
 java -cp "$classes:$json" app.ridgeline.ski.ShortLiftCheck | node tests/replay-short-lift.cjs
 node tests/lift-gaps.cjs

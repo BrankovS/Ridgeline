@@ -845,6 +845,10 @@ public class MainActivity extends Activity {
             return MAP_JOBS.download(offlineMaps, name, lat, lon, width);
         }
 
+        @JavascriptInterface public boolean mapUpdate(String id, boolean apply) {
+            return MAP_JOBS.update(offlineMaps,id,apply);
+        }
+
         @JavascriptInterface public boolean refreshNames(String id) { return MAP_JOBS.refreshNames(offlineMaps, id); }
 
         @JavascriptInterface public String mapPack(String id) {

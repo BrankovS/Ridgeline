@@ -210,7 +210,7 @@ function extraAction(action, item, control) {
       notify("Session deleted.");
       break;
     case "map-delete": {
-      const area = mapCatalog?.find(entry => entry.id === mapArea);
+      const area = mapCatalog?.find(entry => entry.id === (control.dataset.id || mapArea));
       if (!area || area.id === "faschina") return true;
       modal("Delete offline map?", Terrain.escape(area.name) + " will be removed from this device.",
         button("Cancel", "secondary", "", "close") +

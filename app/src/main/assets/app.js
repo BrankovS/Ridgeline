@@ -494,6 +494,16 @@ function mapJobStatus() {
     showDownloadPlaces();
   }
   if (tab === "map" && mapLayer === "plan" && JSON.stringify(previous.poster) !== JSON.stringify(mapJobsState.poster)) render();
+  const update=mapJobsState.update;
+  if(update?.id && JSON.stringify(update)!==JSON.stringify(previous.update)){
+    if(update.state==="installed"){
+      invalidateTerrain(update.id);
+      mapCatalog=loadMapCatalog();
+      if(tab==="map")render();
+    }
+    if(dialog.open && dialog.querySelector("#offline-manager"))drawOfflineManager();
+    else if(update.state!=="working")notify(update.message);
+  }
   const names = mapJobsState.names;
   if (names?.id && JSON.stringify(names) !== JSON.stringify(previous.names)) {
     if (names.state === "done") invalidateTerrain(names.id);
@@ -679,6 +689,7 @@ function mapPage() {
     '<label>'+icon("mountain")+'<select aria-label="Resort" id="offline-area">'+options+'</select></label>'+
     button("Tools","secondary","settings","explore")+'</header>';
   const offline = disclosure("offline", "Offline maps & GPX", "download",
+    button("Manage offline maps","secondary history-link","map","offline-manager")+
     '<div class="map-footer">' + button("Download map", "secondary map-import", "download", "map-download-open") +
     (item.path.length ? button("Export GPX", "secondary", "share", "export") : "") +
     button("Import map", "secondary", "", "map-import") +
@@ -1025,6 +1036,11 @@ document.addEventListener("change", event => {
     selectMap(event.target.value);
     return;
   }
+  if(event.target.id==="smart-replay"){
+    settings.smartReplay=event.target.checked;
+    saveSettings();
+    return;
+  }
   if(event.target.id==="animations" || event.target.id==="light") {
     settings[event.target.id]=event.target.checked;
     applyDisplay();
@@ -1174,6 +1190,21 @@ document.addEventListener("click", event => {
     case "map-import":
       importTerrain();
       break;
+    case "offline-manager":
+      reviewDialog("Offline maps",'<div id="offline-manager"></div>');
+      drawOfflineManager();
+      break;
+    case "offline-preview":
+      previewOffline(control);
+      break;
+    case "offline-show":
+      dialog.close();
+      selectMap(control.dataset.id);
+      break;
+    case "offline-update":
+      if(!android.mapUpdate(control.dataset.id,control.dataset.apply==="true"))notify("Finish the current download first.");
+      mapJobStatus();
+      break;
     case "map-download-open":
       openMapDownload();
       break;
@@ -1267,3 +1298,60 @@ if (android) {
   setInterval(refreshNative, 1000);
 }
 render();
+
+function drawOfflineManager(){
+  const target=dialog.querySelector("#offline-manager");
+  const areas=mapCatalog||loadMapCatalog();
+  const total=areas.reduce((n,a)=>n+(a.bytes||0),0);
+  const size=n=>(n/1048576).toFixed(2)+" MB";
+  const update=mapJobsState.update;
+  target.innerHTML='<p>'+size(total)+' downloaded terrain · Tap View to open an area. Checks use the internet and send the map bounds.</p>'+
+    areas.map(area=>{
+      const attrs='data-id="'+Terrain.escape(area.id)+'"';
+      const status=update?.id===area.id?update:null;
+      const apply=status?.state==="available";
+      const b=area.bounds||mapCache.get(area.id)?.bounds;
+      const extent=b?'<small>'+measured((b[2]-b[0])*111195*Math.cos((b[1]+b[3])*Math.PI/360),"distance")+
+        ' × '+measured((b[3]-b[1])*111195,"distance")+' · '+b.map(n=>n.toFixed(3)).join(", ")+'</small>':"";
+      return '<section class="offline-row"><h3>'+Terrain.escape(area.name)+'</h3><small>'+
+        (area.id==="faschina"?"Included with app":area.bytes?size(area.bytes)+" · Updated "+formatDate(area.modified):"Imported")+
+        '</small>'+extent+(status?'<p role="status">'+Terrain.escape(status.message)+'</p>':"")+
+        '<div>'+button("View","secondary","map","offline-show",attrs)+
+        button("Coverage","secondary","","offline-preview",attrs)+
+        (area.id!=="faschina"?button("Delete","danger","","map-delete",attrs):"")+
+        (android?.mapUpdate && area.refreshable?button(apply?"Install update":"Check for updates","secondary","","offline-update",
+          attrs+' data-apply="'+apply+'"'+(update?.state==="working"?" disabled":"")):"")+'</div></section>';
+    }).join("");
+}
+
+async function previewOffline(control){
+  const host=control.closest(".offline-row");
+  const old=host.querySelector("figure");
+  if(old){old.remove();return}
+  const figure=document.createElement("figure");
+  figure.textContent="Reading saved map…";
+  host.append(figure);
+  try{
+    const id=control.dataset.id;
+    const pack=mapCache.get(id) || Terrain.validate(android?.readMapData ?
+      JSON.parse(await readMapData("terrain",id)) : android?.mapPack ?
+        JSON.parse(android.mapPack(id)) : await (await fetch("maps/faschina.json")).json());
+    if(!figure.isConnected)return;
+    const [west,south,east,north]=pack.bounds;
+    const y=lat=>Math.asinh(Math.tan(lat*Math.PI/180));
+    const path=shownRoute().path.filter(validFix);
+    let count=0;
+    const dots=path.map(p=>{
+      if(p.lon<west||p.lon>east||p.lat<south||p.lat>north)return "";
+      count++;
+      return "M"+((p.lon-west)*pack.width/(east-west)).toFixed(1)+" "+
+        ((y(north)-y(p.lat))*pack.height/(y(north)-y(south))).toFixed(1)+"h.1";
+    }).join("");
+    const lines=Object.entries(pack.paths).filter(([key])=>key.startsWith("piste")||key==="lift")
+      .map(([key,d])=>'<path stroke="'+(key==="lift"?"#4a3767":"#19638f")+'" d="'+Terrain.escape(d)+'"/>').join("");
+    figure.innerHTML='<svg viewBox="0 0 '+pack.width+' '+pack.height+'" role="img" aria-label="Offline area and route">'+
+      '<image width="'+pack.width+'" height="'+pack.height+'" href="data:image/webp;base64,'+pack.relief+'"/>'+
+      '<g fill="none" stroke-width="2">'+lines+'<path stroke="#db3721" stroke-width="6" stroke-linecap="round" d="'+dots+'"/></g></svg>'+
+      '<figcaption>'+(path.length?Math.round(count*100/path.length)+"% of route points inside this map · red":"Offline terrain · north up")+'</figcaption>';
+  }catch(_){figure.textContent="Could not preview this map."}
+}

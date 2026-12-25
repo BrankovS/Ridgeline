@@ -44,7 +44,7 @@ final class OfflineMaps {
     }
 
     private synchronized JSONObject describe(String id, File entry) throws JSONException, IOException {
-        String stamp = entry.lastModified() + ":" + entry.length();
+        String stamp = "2:" + entry.lastModified() + ":" + entry.length();
         String cached = index().getString(id, null);
         if (cached != null) {
             try {
@@ -56,7 +56,9 @@ final class OfflineMaps {
         JSONObject map = new JSONObject(pack(id));
         JSONObject row = new JSONObject().put("id", id).put("name", map.getString("name"))
                 .put("bounds", map.getJSONArray("bounds")).put("website", map.optString("website"))
-                .put("paperId", map.optString("paperId")).put("stamp", stamp);
+                .put("paperId", map.optString("paperId")).put("stamp", stamp)
+                .put("bytes",entry.length()).put("modified",entry.lastModified())
+                .put("refreshable",map.optInt("width")==560 && map.optInt("height")==560);
         index().edit().putString(id, row.toString()).apply();
         return row;
     }

@@ -67,6 +67,20 @@ public final class ShortLiftCheck {
 
     public static void main(String[] args) throws Exception {
         pauseCheck();
+        ShortLiftCheck mapped = new ShortLiftCheck();
+        LiftLines lines = new LiftLines();
+        lines.add(new JSONObject("""
+            {"bounds":[10.09,47.26,10.11,47.30],"width":560,"height":560,
+             "skiTracks":[{"kind":"lift","path":"M280,560 280,0"}]}
+            """));
+        Tracker.Fix start = new Tracker.Fix(47.27,10.1,1700,4,3,START,0);
+        if (lines.follows(start,new Tracker.Fix(47.27,10.102,1710,4,3,START+44000,44000)))
+            throw new AssertionError("Crossing a lift is not riding it");
+        mapped.tracker.mappedLift = lines::follows;
+        expect(mapped.route("steady", 10, 44, 2.8, false), 2, "mapped gentle tow");
+        ShortLiftCheck rolling = new ShortLiftCheck();
+        rolling.tracker.mappedLift = lines::follows;
+        expect(rolling.route("variable", 10, 44, 2.8, false), 1, "variable speed near cable");
         JSONObject day = new ShortLiftCheck().route("steady", 19, 76, 3, true);
         expect(day, 3, "short lift then ordinary lift");
         expect(new ShortLiftCheck().route("steady", 18, 44, 2.8, false), 2, "short tow");

@@ -131,8 +131,55 @@ final class MapJobs {
         return true;
     }
 
+    private JSONObject updateState = message("idle","");
+    private JSONObject offered;
+
+    synchronized boolean update(OfflineMaps maps, String id, boolean apply) {
+        if (id==null || !id.matches("[0-9a-f-]{36}") || "working".equals(updateState.optString("state"))
+                || "working".equals(download.optString("state")) || "working".equals(names.optString("state"))) return false;
+        if (apply && (offered==null || !id.equals(updateState.optString("id")))) return false;
+        JSONObject candidate = offered;
+        offered = null;
+        updateState = with(message("working",apply?"Installing…":"Checking piste data…"),"id",id);
+        new Thread(() -> {
+            try {
+                JSONObject pack = new JSONObject(maps.pack(id));
+                if (pack.getInt("width")!=560 || pack.getInt("height")!=560) throw new IOException();
+                if (apply) {
+                    maps.updateFields(id,candidate);
+                    synchronized(this) { updateState=with(message("installed","Pistes and lifts updated."),"id",id); }
+                    return;
+                }
+                JSONArray b = pack.getJSONArray("bounds");
+                var area = new TerrainDownload.Area(b.getDouble(0),b.getDouble(1),b.getDouble(2),b.getDouble(3));
+                JSONObject fresh = TerrainDownload.startPistes(area).get();
+                JSONArray tracks = fresh.getJSONArray("skiTracks");
+                if (tracks.length()==0) throw new IOException();
+                boolean changed = !tracks.toString().equals(pack.optString("skiTracks"))
+                    || !fresh.getJSONObject("paths").toString().equals(pack.optString("paths"));
+                // Keep old local place names missing from the new layer.
+                JSONArray labels = fresh.getJSONArray("labels"), old = pack.getJSONArray("labels");
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for(int i=0;i<labels.length();i++) seen.add(labels.getJSONObject(i).optString("name"));
+                for(int i=0;i<old.length() && labels.length()<500;i++) {
+                    var label = old.getJSONObject(i);
+                    if(seen.add(label.optString("name"))) labels.put(label);
+                }
+                fresh.put("mappedFeatures",true);
+                synchronized(this) {
+                    if (changed) offered=fresh;
+                    updateState=with(message(changed?"available":"current",changed?
+                        "Map changes available · "+tracks.length()+" mapped sections":"Pistes and lifts are current."),"id",id);
+                }
+            } catch(Exception error) {
+                synchronized(this) { updateState=with(message("error","Update failed. Saved map kept."),"id",id); }
+            }
+        },"Check ski map").start();
+        return true;
+    }
+
     synchronized String status() {
-        return with(with(with(with(new JSONObject(), "names", names), "poster", poster), "search", search), "download", download).toString();
+        return with(with(with(with(with(new JSONObject(),"update",updateState), "names", names), "poster", poster), "search", search), "download", download).toString();
     }
 
     private static JSONObject message(String state, String detail) {
