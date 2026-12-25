@@ -1,0 +1,20 @@
+name: Publish Ridgeline APKs
+on:
+  push:
+    branches: [publish-v1.42]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          echo 'd7d0b08bb546e004d0d254718d99732fa4a04b16a9e0a27500eac2dec5c752c2  Ridgeline-1.42.apk' | sha256sum -c -
+          gh release create v1.42 Ridgeline-1.42.apk --repo BrankovS/Ridgeline --target e8a3518b6b04a35e41990e3677577e78f0162598 --prerelease --title 'Ridgeline 1.42 test build' --notes 'Add map-assisted short lift detection, smart replay, offline map management and GPX regression tests. Android hardware testing is pending. Back up before trying this build.'
